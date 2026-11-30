@@ -296,6 +296,13 @@ export function generateToken() {
 }
 
 export function validateEmail(email) {
+  if (typeof email !== 'string' || email.length === 0 || email.length > 254) {
+    return false;
+  }
+  // Reject whitespace, control characters, and HTML/script-breaking characters
+  if (/[\s\u0000-\u001f\u007f<>"'\\`;]/.test(email)) {
+    return false;
+  }
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   return emailRegex.test(email);
 }

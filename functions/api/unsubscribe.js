@@ -15,6 +15,13 @@ export async function onRequestGet({ request, env }) {
     // Normalize email
     const normalizedEmail = email.toLowerCase().trim();
 
+    if (!env.BLOG_SUBS) {
+      return new Response(generateErrorPage('Subscription service is temporarily unavailable.'), {
+        status: 503,
+        headers: { 'Content-Type': 'text/html' }
+      });
+    }
+
     // Get subscriber data
     const subscriberData = await env.BLOG_SUBS.get(`email:${normalizedEmail}`);
     if (!subscriberData) {

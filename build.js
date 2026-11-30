@@ -270,7 +270,7 @@ postDataList.forEach((post) => {
     
     <script>
       // Store only the text content for AI transformation (no scripts)
-      const originalMarkdownForAI = ${JSON.stringify(post.mdContent.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, ''))};
+      const originalMarkdownForAI = ${JSON.stringify(post.mdContent.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')).replace(/</g, '\\u003c')};
       
       function restoreOriginal() {
         // Simply reload the page to restore original content
@@ -303,8 +303,14 @@ postDataList.forEach((post) => {
             const data = await response.json();
             if (data.transformedContent) {
               // Convert markdown to HTML for transformed content
-              let transformedHtml = data.transformedContent;
-              
+              // Escape HTML first so model output cannot inject markup
+              let transformedHtml = String(data.transformedContent)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+
               // Convert headers (order matters - do h3 first)
               transformedHtml = transformedHtml.replace(/^### (.+)$/gm, '<h3>$1</h3>');
               transformedHtml = transformedHtml.replace(/^## (.+)$/gm, '<h2>$1</h2>');
@@ -315,7 +321,13 @@ postDataList.forEach((post) => {
               transformedHtml = transformedHtml.replace(/\\*([^*]+)\\*/g, '<em>$1</em>');
               
               // Convert links
-              transformedHtml = transformedHtml.replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, '<a href="$2">$1</a>');
+              // Only allow http(s) and root-relative URLs; anything else renders as plain text
+              transformedHtml = transformedHtml.replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, function(match, text, url) {
+                if (/^(https?:\\/\\/|\\/(?!\\/))/i.test(url)) {
+                  return '<a href="' + url + '" rel="noopener noreferrer">' + text + '</a>';
+                }
+                return text;
+              });
               
               // Convert simple line breaks and paragraphs
               transformedHtml = transformedHtml.replace(/\\n\\n/g, '</p><p>');
@@ -339,8 +351,12 @@ postDataList.forEach((post) => {
           console.error('Transformation error:', error);
           const postContent = document.getElementById('post-content');
           if (postContent) {
-            postContent.innerHTML = 
-              '<div class="transformed-content"><em>❌ Network error: ' + error.message + '</em></div>';
+            const wrapper = document.createElement('div');
+            wrapper.className = 'transformed-content';
+            const em = document.createElement('em');
+            em.textContent = '❌ Network error: ' + (error && error.message ? error.message : 'unknown error');
+            wrapper.appendChild(em);
+            postContent.replaceChildren(wrapper);
           }
         }
         
@@ -581,6 +597,18 @@ https://:version.:project.pages.dev/*
   X-Robots-Tag: noindex
 
 /stats
+  X-Robots-Tag: noindex
+
+/admin
+  X-Robots-Tag: noindex
+
+/admin/*
+  X-Robots-Tag: noindex
+
+/admin-migrate
+  X-Robots-Tag: noindex
+
+/api/*
   X-Robots-Tag: noindex
 `;
 fs.writeFileSync(path.join(outputDir, "_headers"), headersTxt);

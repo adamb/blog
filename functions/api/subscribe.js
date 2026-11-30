@@ -36,6 +36,15 @@ export async function onRequestPost({ request, env }) {
     // Normalize email
     email = email.toLowerCase().trim();
 
+    if (!env.BLOG_SUBS) {
+      return new Response(JSON.stringify({
+        error: 'Subscription service is temporarily unavailable.'
+      }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
     // Check if already subscribed
     const existingSubscriber = await env.BLOG_SUBS.get(`email:${email}`);
     if (existingSubscriber) {

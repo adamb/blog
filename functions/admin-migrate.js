@@ -1,10 +1,28 @@
-export async function onRequestGet({ env }) {
+import {
+  ADMIN_SECURITY_HEADERS,
+  adminNotConfiguredResponse,
+  generateLoginPage,
+  getAdminPassword,
+  isAuthenticated,
+  listAllKvKeys,
+} from './lib/admin-auth.js';
+
+export async function onRequestGet({ request, env }) {
+  if (!getAdminPassword(env)) {
+    return adminNotConfiguredResponse();
+  }
+
+  if (!(await isAuthenticated(request, env))) {
+    return generateLoginPage('', '/admin-migrate', 401);
+  }
+
   // Show migration interface
   const html = `
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="robots" content="noindex, nofollow">
   <title>Stats Migration - Adam's Blog</title>
   <style>
     body {
@@ -69,7 +87,7 @@ export async function onRequestGet({ env }) {
   </style>
 </head>
 <body>
-  <a href="/" class="back-link">← Back to Blog</a>
+  <a href="/admin" class="back-link">← Admin Home</a>
   
   <h1>Stats Migration Tool</h1>
   
@@ -159,31 +177,51 @@ export async function onRequestGet({ env }) {
   </script>
 </body>
 </html>`;
-  
+
   return new Response(html, {
     headers: {
-      'Content-Type': 'text/html',
+      'Content-Type': 'text/html; charset=utf-8',
+      ...ADMIN_SECURITY_HEADERS,
     },
   });
 }
 
-export async function onRequestPost({ env }) {
+export async function onRequestPost({ request, env }) {
+  if (!getAdminPassword(env)) {
+    return new Response('Admin not configured', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', ...ADMIN_SECURITY_HEADERS },
+    });
+  }
+
+  if (!(await isAuthenticated(request, env))) {
+    return new Response('Unauthorized', {
+      status: 401,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', ...ADMIN_SECURITY_HEADERS },
+    });
+  }
+
   const startTime = Date.now();
   console.log('Starting v1 to v2 migration...');
-  
+
   try {
     if (!env.VISIT_LOG) {
-      return new Response('KV binding not available', { status: 500 });
+      return new Response('KV binding not available', {
+        status: 500,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', ...ADMIN_SECURITY_HEADERS },
+      });
     }
 
-    // Get all visit records
-    const { keys } = await env.VISIT_LOG.list();
-    const visitKeys = keys.filter(k => k.name.startsWith('visit:'));
-    
+    // Get all visit records (paginated)
+    const visitKeys = await listAllKvKeys(env.VISIT_LOG, { prefix: 'visit:' });
+
     console.log(`Found ${visitKeys.length} visit records to process`);
-    
+
     if (visitKeys.length === 0) {
-      return new Response('No visit records found to migrate', { status: 200 });
+      return new Response('No visit records found to migrate', {
+        status: 200,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', ...ADMIN_SECURITY_HEADERS },
+      });
     }
 
     // Process visits in batches to avoid memory issues
@@ -193,92 +231,91 @@ export async function onRequestPost({ env }) {
     const dayCounts = {};
     const pathCounts = {}; // Will verify against existing path: counters
     const uniqueIPs = new Set();
-    
+
     for (let i = 0; i < visitKeys.length; i += batchSize) {
       const batch = visitKeys.slice(i, i + batchSize);
-      console.log(`Processing batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(visitKeys.length/batchSize)}...`);
-      
+      console.log(`Processing batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(visitKeys.length / batchSize)}...`);
+
       const visitValues = await Promise.all(
-        batch.map(key => env.VISIT_LOG.get(key.name))
+        batch.map((key) => env.VISIT_LOG.get(key.name))
       );
-      
-      visitValues.forEach(visitData => {
+
+      visitValues.forEach((visitData) => {
         if (visitData) {
           try {
             const parsed = JSON.parse(visitData);
             totalVisits++;
-            
+
             // Count by country
             const country = parsed.country || 'unknown';
             countryCounts[country] = (countryCounts[country] || 0) + 1;
-            
+
             // Count by day
             const day = parsed.ts.split('T')[0];
             dayCounts[day] = (dayCounts[day] || 0) + 1;
-            
+
             // Count by path (for verification)
             const path = parsed.path || 'unknown';
             pathCounts[path] = (pathCounts[path] || 0) + 1;
-            
+
             // Track unique IPs
             uniqueIPs.add(parsed.ip);
-            
           } catch (e) {
             console.error('Failed to parse visit data:', e);
           }
         }
       });
     }
-    
+
     console.log(`Processed ${totalVisits} total visits`);
     console.log(`Found ${Object.keys(countryCounts).length} unique countries`);
     console.log(`Found ${Object.keys(dayCounts).length} unique days`);
     console.log(`Found ${Object.keys(pathCounts).length} unique paths`);
     console.log(`Found ${uniqueIPs.size} unique IPs`);
-    
+
     // Prepare all counter updates
     const updates = [];
-    
+
     // Add total visits counter
     updates.push(['total_visits', totalVisits.toString()]);
-    
+
     // Add unique IPs counter
     updates.push(['unique_ips_count', uniqueIPs.size.toString()]);
-    
+
     // Add individual IP markers (for future tracking)
-    uniqueIPs.forEach(ip => {
+    uniqueIPs.forEach((ip) => {
       updates.push([`ip:${ip}`, '1']);
     });
-    
+
     // Add country counters
     Object.entries(countryCounts).forEach(([country, count]) => {
       updates.push([`country:${country}`, count.toString()]);
     });
-    
+
     // Add day counters
     Object.entries(dayCounts).forEach(([day, count]) => {
       updates.push([`day:${day}`, count.toString()]);
     });
-    
+
     console.log(`Preparing to write ${updates.length} counter updates...`);
-    
+
     // Write counters in batches to avoid hitting KV limits
     const updateBatchSize = 50;
     for (let i = 0; i < updates.length; i += updateBatchSize) {
       const updateBatch = updates.slice(i, i + updateBatchSize);
-      console.log(`Writing batch ${Math.floor(i/updateBatchSize) + 1}/${Math.ceil(updates.length/updateBatchSize)}...`);
-      
+      console.log(`Writing batch ${Math.floor(i / updateBatchSize) + 1}/${Math.ceil(updates.length / updateBatchSize)}...`);
+
       await Promise.all(
         updateBatch.map(([key, value]) => env.VISIT_LOG.put(key, value))
       );
     }
-    
+
     // Set schema version to v1 (which will use the new v2 cached system)
     await env.VISIT_LOG.put('schema_version', 'v1');
-    
+
     const totalTime = Date.now() - startTime;
     console.log(`Migration completed in ${totalTime}ms`);
-    
+
     // Generate report
     const report = {
       success: true,
@@ -289,28 +326,29 @@ export async function onRequestPost({ env }) {
         countries: Object.keys(countryCounts).length,
         days: Object.keys(dayCounts).length,
         paths: Object.keys(pathCounts).length,
-        uniqueIPs: uniqueIPs.size
+        uniqueIPs: uniqueIPs.size,
       },
       topCountries: Object.entries(countryCounts)
-        .sort(([,a], [,b]) => b - a)
+        .sort(([, a], [, b]) => b - a)
         .slice(0, 5),
       pathVerification: Object.entries(pathCounts)
-        .sort(([,a], [,b]) => b - a)
-        .slice(0, 5)
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, 5),
     };
-    
+
     return new Response(JSON.stringify(report, null, 2), {
       headers: {
         'Content-Type': 'application/json',
+        ...ADMIN_SECURITY_HEADERS,
       },
     });
-
   } catch (error) {
     console.error('Migration failed:', error);
-    return new Response(`Migration failed: ${error.message}`, { 
+    return new Response('Migration failed', {
       status: 500,
       headers: {
-        'Content-Type': 'text/plain',
+        'Content-Type': 'text/plain; charset=utf-8',
+        ...ADMIN_SECURITY_HEADERS,
       },
     });
   }

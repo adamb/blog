@@ -1,7 +1,20 @@
+import { escapeHtml, listAllKvKeys } from './lib/admin-auth.js';
+
 export async function onRequestGet({ env }) {
   const startTime = Date.now();
   console.log('Stats generation started');
-  
+
+  if (!env || !env.VISIT_LOG) {
+    return new Response('Statistics unavailable', {
+      status: 503,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
   try {
     // Check schema version
     const schemaVersionRaw = await env.VISIT_LOG.get('schema_version');
@@ -33,12 +46,13 @@ export async function onRequestGet({ env }) {
       // Use efficient v2 schema with all pre-computed counters
       console.log('Using v2 schema with cached counters');
       
-      // Get all keys and separate by type
-      const { keys } = await env.VISIT_LOG.list();
-      const pathKeys = keys.filter(k => k.name.startsWith('path:'));
-      const countryKeys = keys.filter(k => k.name.startsWith('country:'));
-      const dayKeys = keys.filter(k => k.name.startsWith('day:'));
-      const visitKeys = keys.filter(k => k.name.startsWith('visit:'));
+      // Fetch each counter namespace by prefix (avoid scanning ip:*, ai_transform_*, ratelimit:*)
+      const [pathKeys, countryKeys, dayKeys, visitKeys] = await Promise.all([
+        listAllKvKeys(env.VISIT_LOG, { prefix: 'path:' }),
+        listAllKvKeys(env.VISIT_LOG, { prefix: 'country:' }),
+        listAllKvKeys(env.VISIT_LOG, { prefix: 'day:' }),
+        listAllKvKeys(env.VISIT_LOG, { prefix: 'visit:' }),
+      ]);
       
       // Get all cached counters in parallel
       console.log(`Fetching cached counters: ${pathKeys.length} paths, ${countryKeys.length} countries, ${dayKeys.length} days...`);
@@ -111,8 +125,7 @@ export async function onRequestGet({ env }) {
       // Fallback to v0 schema (compute everything from visit records)
       console.log('Using v0 schema - computing stats from visit records');
       
-      const { keys } = await env.VISIT_LOG.list();
-      const visitKeys = keys.filter(k => k.name.startsWith('visit:'));
+      const visitKeys = await listAllKvKeys(env.VISIT_LOG, { prefix: 'visit:' });
       
       // Process all visits (slower but works with old schema) - batched
       console.log(`Processing ${visitKeys.length} visit records (v0 schema)...`);
@@ -246,7 +259,7 @@ export async function onRequestGet({ env }) {
       </tr>
     </thead>
     <tbody>
-      ${sortedPaths.map(([path, count]) => `<tr><td>${path}</td><td>${count}</td></tr>`).join('')}
+      ${sortedPaths.map(([path, count]) => `<tr><td>${escapeHtml(path)}</td><td>${escapeHtml(count)}</td></tr>`).join('')}
     </tbody>
   </table>
 
@@ -259,7 +272,7 @@ export async function onRequestGet({ env }) {
       </tr>
     </thead>
     <tbody>
-      ${sortedDays.map(([day, count]) => `<tr><td>${day}</td><td>${count}</td></tr>`).join('')}
+      ${sortedDays.map(([day, count]) => `<tr><td>${escapeHtml(day)}</td><td>${escapeHtml(count)}</td></tr>`).join('')}
     </tbody>
   </table>
 
@@ -272,7 +285,7 @@ export async function onRequestGet({ env }) {
       </tr>
     </thead>
     <tbody>
-      ${sortedCountries.map(([country, count]) => `<tr><td>${country.toUpperCase()}</td><td>${count}</td></tr>`).join('')}
+      ${sortedCountries.map(([country, count]) => `<tr><td>${escapeHtml(String(country).toUpperCase())}</td><td>${escapeHtml(count)}</td></tr>`).join('')}
     </tbody>
   </table>
 
@@ -282,12 +295,11 @@ export async function onRequestGet({ env }) {
       <tr>
         <th>Time</th>
         <th>Path</th>
-        <th>IP</th>
         <th>Country</th>
       </tr>
     </thead>
     <tbody>
-      ${recentVisits.map(visit => `<tr><td>${new Date(visit.ts).toLocaleString()}</td><td>${visit.path || 'unknown'}</td><td>${visit.ip}</td><td>${(visit.country || 'unknown').toUpperCase()}</td></tr>`).join('')}
+      ${recentVisits.map(visit => `<tr><td>${escapeHtml(new Date(visit.ts).toLocaleString())}</td><td>${escapeHtml(visit.path || 'unknown')}</td><td>${escapeHtml(String(visit.country || 'unknown').toUpperCase())}</td></tr>`).join('')}
     </tbody>
   </table>
 </body>
@@ -295,7 +307,8 @@ export async function onRequestGet({ env }) {
 
     return new Response(html, {
       headers: {
-        'Content-Type': 'text/html',
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-Robots-Tag': 'noindex, nofollow',
         'Cache-Control': 'public, max-age=300', // Cache for 5 minutes
       },
     });

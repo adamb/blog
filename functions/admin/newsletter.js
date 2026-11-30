@@ -1,4 +1,13 @@
 import { EmailService } from '../lib/email-service.js';
+import {
+  ADMIN_SECURITY_HEADERS,
+  adminNotConfiguredResponse,
+  escapeHtml,
+  generateLoginPage,
+  getAdminPassword,
+  isAuthenticated,
+  listAllKvKeys,
+} from '../lib/admin-auth.js';
 
 export async function onRequestGet({ request, env }) {
   return await handleNewsletterRequest({ request, env });
@@ -10,14 +19,20 @@ export async function onRequestPost({ request, env }) {
 
 async function handleNewsletterRequest({ request, env }) {
   try {
-    const url = new URL(request.url);
-    
-    // Check authentication
-    const authenticated = url.searchParams.get('authenticated') === 'true' || 
-                         request.headers.get('Cookie')?.includes('admin_session=authenticated');
+    if (!getAdminPassword(env)) {
+      return adminNotConfiguredResponse();
+    }
+
+    const authenticated = await isAuthenticated(request, env);
 
     if (!authenticated) {
-      return new Response('Unauthorized', { status: 401 });
+      if (request.method === 'GET') {
+        return generateLoginPage('', '/admin/newsletter', 401);
+      }
+      return new Response('Unauthorized', {
+        status: 401,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', ...ADMIN_SECURITY_HEADERS },
+      });
     }
 
     // Handle newsletter sending
@@ -26,7 +41,7 @@ async function handleNewsletterRequest({ request, env }) {
       const subject = formData.get('subject');
       const content = formData.get('content');
       const testEmail = formData.get('test_email');
-      
+
       if (!subject || !content) {
         return generateNewsletterForm('Subject and content are required.');
       }
@@ -48,10 +63,12 @@ async function handleNewsletterRequest({ request, env }) {
 
     // Default: show newsletter form
     return generateNewsletterForm();
-
   } catch (error) {
     console.error('Newsletter error:', error);
-    return new Response('Internal server error', { status: 500 });
+    return new Response('Internal server error', {
+      status: 500,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', ...ADMIN_SECURITY_HEADERS },
+    });
   }
 }
 
@@ -61,17 +78,17 @@ async function sendToAllSubscribers(env, subject, content) {
       return generateNewsletterForm('KV storage not available. This feature requires deployment to Cloudflare Pages.');
     }
 
-    // Get all verified subscribers
-    const { keys } = await env.BLOG_SUBS.list({ prefix: 'email:' });
+    // Get all verified subscribers (paginated)
+    const keys = await listAllKvKeys(env.BLOG_SUBS, { prefix: 'email:' });
     const verifiedSubscribers = [];
-    
+
     for (const key of keys) {
       try {
         const data = await env.BLOG_SUBS.get(key.name);
         if (data) {
           const subscriber = JSON.parse(data);
           if (subscriber.subscribed && subscriber.verified) {
-            subscriber.email = key.name.replace('email:', '');
+            subscriber.email = key.name.replace(/^email:/, '');
             verifiedSubscribers.push(subscriber);
           }
         }
@@ -87,13 +104,13 @@ async function sendToAllSubscribers(env, subject, content) {
     // Send emails
     const emailService = new EmailService(env);
     const results = [];
-    
+
     for (const subscriber of verifiedSubscribers) {
       try {
         await emailService.sendNewsletterEmail(
-          subscriber.email, 
-          subject, 
-          content, 
+          subscriber.email,
+          subject,
+          content,
           subscriber.unsubscribeToken
         );
         results.push({ email: subscriber.email, success: true });
@@ -103,14 +120,13 @@ async function sendToAllSubscribers(env, subject, content) {
       }
     }
 
-    const successful = results.filter(r => r.success).length;
-    const failed = results.filter(r => !r.success).length;
-    
+    const successful = results.filter((r) => r.success).length;
+    const failed = results.filter((r) => !r.success).length;
+
     return generateNewsletterForm(
-      `Newsletter sent! ${successful} successful, ${failed} failed.`, 
+      `Newsletter sent! ${successful} successful, ${failed} failed.`,
       'success'
     );
-
   } catch (error) {
     console.error('Error sending newsletter:', error);
     return generateNewsletterForm(`Error sending newsletter: ${error.message}`);
@@ -118,9 +134,10 @@ async function sendToAllSubscribers(env, subject, content) {
 }
 
 function generateNewsletterForm(message = '', messageType = 'error') {
-  return new Response(`
-<!DOCTYPE html>
-<html>
+  const safeType = messageType === 'success' ? 'success' : 'error';
+  return new Response(
+    `<!DOCTYPE html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="robots" content="noindex, nofollow">
@@ -252,7 +269,7 @@ function generateNewsletterForm(message = '', messageType = 'error') {
   <div class="container">
     <h1>📬 Send Newsletter</h1>
     
-    ${message ? `<div class="message ${messageType}">${message}</div>` : ''}
+    ${message ? `<div class="message ${safeType}">${escapeHtml(message)}</div>` : ''}
     
     <div class="newsletter-form">
       <div class="warning-box">
@@ -301,14 +318,18 @@ function generateNewsletterForm(message = '', messageType = 'error') {
       const testEmail = document.getElementById('test_email').value;
       const sendButton = e.submitter;
       
-      if (testEmail && sendButton.classList.contains('btn-primary')) {
+      if (testEmail && sendButton && sendButton.classList.contains('btn-primary')) {
         alert('Test email detected. Sending to test email only.');
       }
     });
   </script>
 </body>
-</html>
-  `, {
-    headers: { 'Content-Type': 'text/html' }
-  });
+</html>`,
+    {
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        ...ADMIN_SECURITY_HEADERS,
+      },
+    }
+  );
 }
