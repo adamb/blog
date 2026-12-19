@@ -909,7 +909,9 @@ export function buildBlog({
 
   // 6. Generate curated editorial homepage (index.html)
   const featuredPost = homeFeedPosts[0] || null;
-  const recentPosts = homeFeedPosts.slice(1, 13);
+  const cardLimit = 13; // One featured post and twelve recent cards.
+  const recentPosts = homeFeedPosts.slice(1, cardLimit);
+  const olderPosts = homeFeedPosts.slice(cardLimit);
   const oldestYear = sortedYears[sortedYears.length - 1] || 2013;
   const newestYear = sortedYears[0] || new Date().getFullYear();
 
@@ -977,6 +979,22 @@ export function buildBlog({
     })
     .join("\n");
 
+  const olderPostsHtml = olderPosts.length ? `
+    <section id="older-posts" class="older-section" aria-labelledby="older-heading">
+      <div class="section-header">
+        <h2 id="older-heading">Older posts</h2>
+      </div>
+      <ul class="older-posts">
+        ${olderPosts.map((post) => `
+          <li>
+            <a href="${escapeHtmlAttr(post.urlPath)}">
+              <time datetime="${escapeHtmlAttr(post.date)}">${escapeHtml(post.dateShort)} ${post.year}</time>
+              <span>${escapeHtml(post.title)}${post.draft ? ' <span class="draft-badge">DRAFT</span>' : ''}</span>
+            </a>
+          </li>`).join("")}
+      </ul>
+    </section>` : "";
+
   const homeContent = `
     <section class="hero-deck">
       <div class="hero-copy">
@@ -1041,6 +1059,8 @@ export function buildBlog({
         ${recentCardsHtml}
       </div>
     </section>
+
+    ${olderPostsHtml}
 
     <section class="archive-callout" aria-labelledby="archive-callout-heading">
       <div class="archive-callout-copy">

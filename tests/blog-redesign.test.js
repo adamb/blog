@@ -62,7 +62,7 @@ describe("Blog build, archive, search index & AI retirement", () => {
     expect(robotsTxt).not.toContain("/transform");
   });
 
-  it("includes every listed published post in search-index.json and /archive/, excluding drafts and unlisted", () => {
+  it("links every listed published post from home and includes it in search and the archive, excluding drafts and unlisted", () => {
     const expectedListed = allSrcPosts.filter((p) => !p.draft && !p.unlisted);
     const expectedExcluded = allSrcPosts.filter((p) => p.draft || p.unlisted);
 
@@ -83,6 +83,7 @@ describe("Blog build, archive, search index & AI retirement", () => {
 
     for (const post of expectedListed) {
       expect(indexedUrls.has(post.urlPath)).toBe(true);
+      expect(homeHtml).toContain(`href="${post.urlPath}"`);
       expect(archiveHtml).toContain(`href="${post.urlPath}"`);
       expect(sitemapXml).toContain(`https://blog.beguelin.com${post.urlPath}`);
     }

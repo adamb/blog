@@ -756,7 +756,8 @@ kbd {
    Recent Dispatches Bento Grid
    ========================================================================== */
 
-.recent-section {
+.recent-section,
+.older-section {
   margin-bottom: 3rem;
 }
 
@@ -960,6 +961,53 @@ kbd {
   background: var(--cyan);
   color: #03101d;
   transform: translateX(2px);
+}
+
+.older-section {
+  scroll-margin-top: calc(var(--header-height) + 1.5rem);
+}
+
+.older-posts {
+  list-style: none;
+  padding: 0;
+  columns: 28rem 2;
+  column-gap: 2.5rem;
+}
+
+.older-posts li {
+  break-inside: avoid;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.older-posts a {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.7rem 0;
+  color: var(--text-body);
+  font-size: 0.95rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.older-posts time {
+  font: 0.76rem var(--font-mono);
+  color: var(--text-muted);
+}
+
+.older-posts a:is(:hover, :focus-visible) {
+  color: var(--cyan-link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (max-width: 480px) {
+  .older-posts a {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
+  }
 }
 
 /* ==========================================================================
