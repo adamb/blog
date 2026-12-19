@@ -287,42 +287,39 @@ a.topic-pill:hover {
 
 .site-brand {
   display: inline-flex;
-  align-items: center;
-  gap: 0.7rem;
-  text-decoration: none;
-  color: var(--cyan);
+  align-items: baseline;
   flex-shrink: 0;
+  gap: 0.1rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.12rem;
+  letter-spacing: 0.01em;
+  color: #e9f0ff;
+  text-decoration: none;
 }
 
-.brand-glyph {
-  display: grid;
-  grid-template-columns: repeat(2, 6px);
-  gap: 3px;
-  padding: 5px;
-  border-radius: 7px;
-  background: rgba(0, 242, 255, 0.08);
-  border: 1px solid rgba(0, 242, 255, 0.35);
-  box-shadow: 0 0 14px rgba(0, 242, 255, 0.18);
+.site-brand:hover {
+  color: var(--cyan-hover);
 }
 
-.brand-glyph i {
-  display: block;
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
+.site-brand .surname {
+  color: #8494c4;
+  font-weight: 500;
+}
+
+.site-brand::after {
+  content: "";
+  align-self: center;
+  width: 0.5ch;
+  height: 1.05em;
+  margin-left: 0.35ch;
   background: var(--cyan);
+  box-shadow: 0 0 10px rgba(0, 242, 255, 0.28);
+  animation: cursor-blink 1.15s steps(2, start) infinite;
 }
 
-.brand-glyph i:nth-child(2) { opacity: 0.45; }
-.brand-glyph i:nth-child(3) { opacity: 0.72; }
-.brand-glyph i:nth-child(4) { background: var(--coral); box-shadow: 0 0 6px var(--coral); }
-
-.brand-name {
-  font-family: var(--font-brand);
-  font-size: 1.25rem;
-  letter-spacing: 0.02em;
-  color: var(--cyan);
-  text-shadow: 0 0 18px rgba(0, 242, 255, 0.28);
+@keyframes cursor-blink {
+  50% { opacity: 0; }
 }
 
 .site-nav {
@@ -2454,9 +2451,6 @@ mark {
 
   .site-brand {
     order: 1;
-  }
-
-  .brand-name {
     font-size: 1.1rem;
   }
 
