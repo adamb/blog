@@ -31,7 +31,7 @@ If that’s you, welcome.
 This blog is built with HTMX and deployed on Cloudflare Pages. It features:
 
 - Static site generation from markdown
-- AI-powered content transformation 
+- Full-text search and a browsable archive
 - Visit tracking and analytics
 - Mobile-responsive design
 

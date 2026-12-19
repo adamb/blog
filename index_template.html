@@ -3,12 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#060b16" />
   <title><!-- PAGE_TITLE --></title>
   <!-- SEO_HEAD -->
   <link rel="icon" type="image/png" href="/assets/blogico.png" />
   <link rel="shortcut icon" href="/assets/blogico.png" />
   <link rel="apple-touch-icon" href="/assets/blogico.png" />
-  <script src="/assets/htmx.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Audiowide&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <script src="/assets/htmx.min.js" defer></script>
   <link rel="stylesheet" href="/assets/style.css" />
   <!-- Public pages only: GA4 stub. Admin HTML must not include this. -->
   <script src="/ga" defer></script>
@@ -20,39 +24,137 @@
         headers: {
           'Content-Type': 'application/json'
         }
-      }).catch(err => console.log('Tracking failed:', err));
+      }).catch(function(err) { console.log('Tracking failed:', err); });
     }
 
-    // Track initial page load
     document.addEventListener('DOMContentLoaded', trackVisit);
 
-    // Track HTMX navigation (but not visit counter requests)
     document.addEventListener('htmx:afterRequest', function(evt) {
-      if (evt.detail.successful && 
-          evt.detail.requestConfig && 
-          evt.detail.requestConfig.url && 
+      if (evt.detail && evt.detail.successful &&
+          evt.detail.requestConfig &&
+          evt.detail.requestConfig.url &&
           !evt.detail.requestConfig.url.includes('/visits') &&
-          !evt.detail.requestConfig.url.includes('/transform')) {
+          !evt.detail.requestConfig.url.includes('/api/subscribe')) {
         trackVisit();
       }
     });
   </script>
+  <script type="module" src="/assets/site.js"></script>
 </head>
-<body>
-  <header>
-    <h1><a href="/" style="text-decoration: none; color: inherit;">Adam's Blog</a></h1>
-    <nav>
-      <a href="/about">About</a>
-      <!-- NAV_LINKS -->
-    </nav>
+<body class="<!-- PAGE_CLASS -->">
+  <a class="skip-link" href="#content">Skip to main content</a>
+  <div class="ambient-bg" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-brand" href="/">
+        <span class="brand-glyph" aria-hidden="true">
+          <i></i><i></i><i></i><i></i>
+        </span>
+        <span class="brand-name">Adam's Blog</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/" class="nav-link" data-nav="home">Home</a>
+        <a href="/archive/" class="nav-link" data-nav="archive">Archive</a>
+        <a href="/about" class="nav-link" data-nav="about">About</a>
+        <!-- NAV_LINKS -->
+      </nav>
+
+      <button
+        type="button"
+        class="search-trigger"
+        id="open-search-btn"
+        data-open-search
+        aria-haspopup="dialog"
+        aria-controls="search-dialog"
+        aria-label="Search posts (press slash)"
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <span class="search-trigger-label">Search</span>
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+      </button>
+    </div>
   </header>
 
-  <main id="content">
+  <main id="content" class="site-main" tabindex="-1">
     <!-- MAIN_CONTENT -->
   </main>
 
-  <footer>
-    <p><a href="/about">About</a> • © <!-- YEAR --> Adam Beguelin • <!-- GIT_INFO --></p>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand-col">
+        <a href="/" class="footer-wordmark">Adam's Blog</a>
+        <p class="footer-tagline">Part lab notebook, part public experiment — written between Puerto Rico and wherever curiosity leads.</p>
+      </div>
+      <div class="footer-links-col">
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="/">Home</a>
+          <a href="/archive/">Archive</a>
+          <a href="/about">About</a>
+          <a href="/api/subscribe">Subscribe</a>
+        </nav>
+        <p class="footer-meta">© <!-- YEAR --> Adam Beguelin · <span class="git-stamp"><!-- GIT_INFO --></span></p>
+      </div>
+    </div>
   </footer>
+
+  <!-- Accessible Full-Text Search Dialog -->
+  <dialog id="search-dialog" class="search-dialog" aria-labelledby="search-dialog-title">
+    <div class="search-dialog-surface">
+      <div class="search-dialog-header">
+        <h2 id="search-dialog-title" class="sr-only">Search published blog posts</h2>
+        <svg class="search-dialog-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <label for="search-modal-input" class="sr-only">Search posts by title, topic, or content</label>
+        <input
+          type="search"
+          id="search-modal-input"
+          class="search-modal-input"
+          placeholder="Search posts by title, code, place, or idea…"
+          autocomplete="off"
+          spellcheck="false"
+          role="combobox"
+          aria-expanded="false"
+          aria-autocomplete="list"
+          aria-controls="search-modal-results"
+        />
+        <button type="button" id="search-modal-clear" class="search-clear-btn" aria-label="Clear query" hidden>Clear</button>
+        <button type="button" id="search-modal-close" class="search-close-btn" aria-label="Close search">
+          <span aria-hidden="true">Esc</span>
+        </button>
+      </div>
+
+      <div class="search-dialog-status-bar">
+        <div id="search-modal-status" role="status" aria-live="polite">Type to search all published dispatches</div>
+        <div class="search-hints" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+          <span><kbd>↵</kbd> open</span>
+        </div>
+      </div>
+
+      <div id="search-modal-quick" class="search-quick-topics">
+        <span class="quick-label">Try:</span>
+        <button type="button" class="quick-chip" data-search-suggest="Home Assistant">Home Assistant</button>
+        <button type="button" class="quick-chip" data-search-suggest="Claude">Claude</button>
+        <button type="button" class="quick-chip" data-search-suggest="Puerto Rico">Puerto Rico</button>
+        <button type="button" class="quick-chip" data-search-suggest="4090">RTX 4090</button>
+        <button type="button" class="quick-chip" data-search-suggest="Paris">Paris</button>
+        <button type="button" class="quick-chip" data-search-suggest="CM-2">CM-2</button>
+      </div>
+
+      <ul id="search-modal-results" class="search-results-list" role="listbox" aria-label="Search results"></ul>
+
+      <div class="search-dialog-footer">
+        <a id="search-view-in-archive" href="/archive/" class="search-archive-link">Browse full archive →</a>
+        <span class="search-index-note">Published &amp; listed posts only</span>
+      </div>
+    </div>
+  </dialog>
 </body>
 </html>
