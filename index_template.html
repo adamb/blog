@@ -31,28 +31,37 @@
       if (evt.detail.successful && 
           evt.detail.requestConfig && 
           evt.detail.requestConfig.url && 
-          !evt.detail.requestConfig.url.includes('/visits') &&
-          !evt.detail.requestConfig.url.includes('/transform')) {
+          !evt.detail.requestConfig.url.includes('/visits')) {
         trackVisit();
       }
     });
   </script>
 </head>
 <body>
+  <a class="skip" href="#content">Skip to content</a>
   <header>
-    <h1><a href="/" style="text-decoration: none; color: inherit;">Adam's Blog</a></h1>
-    <nav>
+    <a class="brand" href="/" aria-label="Adam Beguelin, home">
+      <svg width="36" height="32" viewBox="0 0 18 16" aria-hidden="true">
+        <path fill="#54f4ed" d="M8 0v10H1V9h1V8h1V7h1V6h1V4h1V2h1V0zM0 11h18v1h-2v1H2v-1H0zM1 15h5v-1h4v1h6v1H1z"/>
+        <path fill="#ff9575" d="M10 2h1v2h1v2h1v1h1v1h1v1h1v1h-6z"/>
+      </svg>
+      Adam Beguelin
+    </a>
+    <nav aria-label="Main">
       <a href="/about">About</a>
-      <!-- NAV_LINKS -->
+      <a href="/archive">Archive</a>
+      <a class="search" href="/archive#search" aria-label="Search posts">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15 15l7 7"/></svg>
+        <span>Search</span>
+      </a>
     </nav>
   </header>
-
   <main id="content">
     <!-- MAIN_CONTENT -->
   </main>
-
   <footer>
-    <p><a href="/about">About</a> • © <!-- YEAR --> Adam Beguelin • <!-- GIT_INFO --></p>
+    <a href="/">Adam’s Blog</a> © <!-- YEAR --> Adam Beguelin
+    <small><!-- GIT_INFO --></small>
   </footer>
 </body>
 </html>
