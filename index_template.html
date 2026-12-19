@@ -2,14 +2,20 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b1d" />
+  <meta name="color-scheme" content="dark" />
   <title><!-- PAGE_TITLE --></title>
   <!-- SEO_HEAD -->
   <link rel="icon" type="image/png" href="/assets/blogico.png" />
   <link rel="shortcut icon" href="/assets/blogico.png" />
   <link rel="apple-touch-icon" href="/assets/blogico.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=Audiowide&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" />
   <script src="/assets/htmx.min.js"></script>
   <link rel="stylesheet" href="/assets/style.css" />
+  <script src="/assets/site.js" defer></script>
   <!-- Public pages only: GA4 stub. Admin HTML must not include this. -->
   <script src="/ga" defer></script>
   <script>
@@ -31,28 +37,78 @@
       if (evt.detail.successful && 
           evt.detail.requestConfig && 
           evt.detail.requestConfig.url && 
-          !evt.detail.requestConfig.url.includes('/visits') &&
-          !evt.detail.requestConfig.url.includes('/transform')) {
+          !evt.detail.requestConfig.url.includes('/visits')) {
         trackVisit();
       }
     });
   </script>
 </head>
-<body>
-  <header>
-    <h1><a href="/" style="text-decoration: none; color: inherit;">Adam's Blog</a></h1>
-    <nav>
-      <a href="/about">About</a>
+<body class="<!-- BODY_CLASS -->">
+  <a class="skip-link" href="#content">Skip to content</a>
+  <div class="backdrop" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Adam's Blog, home">
+      <span class="brand-mark" aria-hidden="true"><span></span></span>
+      <span class="brand-name">Adam's Blog</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/" data-nav="home">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>
+        <span>Home</span>
+      </a>
+      <a href="/archive" data-nav="archive">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/></svg>
+        <span>Archive</span>
+      </a>
+      <a href="/about" data-nav="about">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4.5-7 8-7s7 2.5 8 7"/></svg>
+        <span>About</span>
+      </a>
       <!-- NAV_LINKS -->
+      <a href="/search" class="search-trigger" data-nav="search" data-search-open>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span>Search</span>
+        <kbd aria-hidden="true">/</kbd>
+      </a>
     </nav>
   </header>
 
-  <main id="content">
+  <main id="content" tabindex="-1">
     <!-- MAIN_CONTENT -->
   </main>
 
-  <footer>
-    <p><a href="/about">About</a> • © <!-- YEAR --> Adam Beguelin • <!-- GIT_INFO --></p>
+  <footer class="site-footer">
+    <svg class="footer-wave" viewBox="0 0 1440 80" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 40c120-30 240-30 360 0s240 30 360 0 240-30 360 0 240 30 360 0v40H0z"/></svg>
+    <div class="footer-inner">
+      <p class="footer-brand">Adam's Blog <span>Part lab notebook, part public experiment.</span></p>
+      <nav class="footer-nav" aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/archive">Archive</a>
+        <a href="/search">Search</a>
+        <a href="/about">About</a>
+      </nav>
+      <p class="footer-meta">© <!-- YEAR --> Adam Beguelin • <!-- GIT_INFO --></p>
+    </div>
   </footer>
+
+  <dialog id="search-dialog" class="search-dialog" aria-labelledby="search-dialog-title">
+    <div class="search-root" data-search-root data-search-mode="dialog">
+      <div class="search-dialog-head">
+        <h2 id="search-dialog-title">Search the blog</h2>
+        <button type="button" class="search-close" data-search-close>Close<span class="visually-hidden"> search</span></button>
+      </div>
+      <form class="search-form" role="search" action="/search" method="get" data-search-form>
+        <label for="search-dialog-q" class="visually-hidden">Search posts</label>
+        <div class="search-field">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="search-dialog-q" name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search every post…" aria-describedby="search-dialog-status" aria-controls="search-dialog-results" data-search-input>
+        </div>
+      </form>
+      <p id="search-dialog-status" class="search-status" role="status" aria-live="polite" data-search-status></p>
+      <ol id="search-dialog-results" class="search-results" data-search-results></ol>
+      <p class="search-hint"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></p>
+    </div>
+  </dialog>
 </body>
 </html>
