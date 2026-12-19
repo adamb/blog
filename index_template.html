@@ -73,7 +73,12 @@
           <span class="search-trigger-label">Search</span>
           <kbd class="search-kbd" aria-hidden="true">/</kbd>
         </button>
-        <a class="btn-primary" href="/api/subscribe">Subscribe</a>
+        <form class="header-signup" action="/api/subscribe" method="post" data-subscribe-form>
+          <label class="sr-only" for="header-email">Newsletter email address</label>
+          <input id="header-email" type="email" name="email" autocomplete="email" placeholder="Your email" required>
+          <button type="submit">Subscribe</button>
+          <div class="subscribe-status" role="status" data-subscribe-status></div>
+        </form>
       </div>
     </div>
   </header>

@@ -132,7 +132,10 @@ describe("Blog build, archive, search index & AI retirement", () => {
     expect(postHtml).toContain('action="/api/subscribe"');
     const header = postHtml.split("</header>")[0];
     expect(header).toContain('id="open-search-btn"');
-    expect(header).toContain('href="/api/subscribe">Subscribe</a>');
+    expect(header).toContain('action="/api/subscribe" method="post" data-subscribe-form');
+    expect(header).toContain('type="email" name="email"');
+    expect(header).toContain('type="submit">Subscribe</button>');
+    expect(header).toContain('role="status" data-subscribe-status');
     expect(postHtml).toContain('<div class="table-wrap"><table>');
 
     const archiveHtml = fs.readFileSync(path.join(tmpDir, "archive/index.html"), "utf8");
