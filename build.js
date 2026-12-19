@@ -55,6 +55,41 @@ function extractFirstImage(content) {
   return imageMatch ? imageMatch[2] : null;
 }
 
+// Strip markdown down to plain text for the full-text search index.
+function plainText(markdown) {
+  return markdown
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, " $1 ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^#{1,6}\s+/gm, " ")
+    .replace(/^\s*[-*+]\s+/gm, " ")
+    .replace(/^\s*\d+\.\s+/gm, " ")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/_([^_]+)_/g, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function wordCount(markdown) {
+  const text = plainText(markdown);
+  return text ? text.split(/\s+/).length : 0;
+}
+
+function readMinutes(markdown) {
+  return Math.max(1, Math.round(wordCount(markdown) / 220));
+}
+
+// Parse a YYYY-MM-DD frontmatter date as a local calendar date so that
+// display and year-grouping are stable regardless of the build timezone.
+function parseDate(dateStr) {
+  const parts = String(dateStr || "").slice(0, 10).split("-").map(Number);
+  return new Date(parts[0] || 1970, (parts[1] || 1) - 1, parts[2] || 1);
+}
+
 function buildSeoHead({ title, description, canonicalPath, imagePath, type = "article" }) {
   const canonical = absoluteUrl(canonicalPath);
   const image = absoluteUrl(imagePath || DEFAULT_OG_IMAGE);
@@ -158,7 +193,7 @@ const postDataList = fs
     const unlisted = frontmatter.unlisted === 'true' || frontmatter.unlisted === true;
     
     // Parse date to create directory structure
-    const dateObj = new Date(date);
+    const dateObj = parseDate(date);
     const year = dateObj.getFullYear();
     const month = String(dateObj.getMonth() + 1).padStart(2, '0');
     
@@ -220,162 +255,38 @@ function buildMorePosts(post) {
 const baseTemplateContent = fs.readFileSync(templatePath, "utf8");
 
 postDataList.forEach((post) => {
-  // Add date and visit counter after first header
+  // Add date, read time and visit counter after the first header
   let contentWithDate = post.mdContent;
   const firstHeaderMatch = contentWithDate.match(/^(# .+)$/m);
   if (firstHeaderMatch) {
-    const dateFormatted = new Date(post.date).toLocaleDateString('en-US', {
+    const dateFormatted = post.dateObj.toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
     });
+    const minutes = readMinutes(post.mdContent);
     const encodedPath = encodeURIComponent(post.urlPath);
     const visitCounter = `<span class="visit-counter" hx-get="/visits?path=${encodedPath}" hx-trigger="load" hx-swap="innerHTML">
-      <span class="visit-count">👁️ Loading...</span>
+      <span class="visit-count">👁 Loading…</span>
     </span>`;
-    const draftIndicator = post.draft ? ' • <span class="draft-badge">DRAFT</span>' : '';
+    const draftIndicator = post.draft ? ' <span class="draft-badge">DRAFT</span>' : '';
+    const meta = `<p class="article-meta">${dateFormatted} · ${minutes} min read${draftIndicator} · ${visitCounter}</p>`;
     contentWithDate = contentWithDate.replace(
       firstHeaderMatch[0],
-      `${firstHeaderMatch[0]}\n*${dateFormatted} • ${visitCounter}${draftIndicator}*`
+      `${firstHeaderMatch[0]}\n\n${meta}`
     );
   }
-  
+
   const htmlBody = md.render(contentWithDate);
-  
-  // Create tone transformation buttons
-  // Remove script tags from HTML for tone transformation storage
-  const htmlBodyForTone = htmlBody.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-  
-  const toneButtons = `
-    <div class="tone-controls">
-      <h3>🎭 Transform This Post</h3>
-      <div class="tone-buttons">
-        <button onclick="transformPost('sarcastic')" class="tone-btn">
-          😏 Sarcastic
-        </button>
-        <button onclick="transformPost('techbro')" class="tone-btn">
-          🚀 Tech Bro
-        </button>
-        <button onclick="transformPost('ubersnarky')" class="tone-btn">
-          😤 Uber Snarky
-        </button>
-        <button onclick="restoreOriginal()" class="tone-btn restore-btn">
-          🔄 Original
-        </button>
-      </div>
-      <div id="loading-indicator" class="loading-indicator" style="display: none;">
-        <span class="loading-text">🤖 AI is thinking... probably judging your writing style...</span>
-      </div>
-    </div>
-    
-    <script>
-      // Store only the text content for AI transformation (no scripts)
-      const originalMarkdownForAI = ${JSON.stringify(post.mdContent.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')).replace(/</g, '\\u003c')};
-      
-      function restoreOriginal() {
-        // Simply reload the page to restore original content
-        window.location.reload();
-      }
-      
-      async function transformPost(tone) {
-        console.log('transformPost called with tone:', tone);
-        
-        // Show loading indicator
-        const loadingIndicator = document.getElementById('loading-indicator');
-        console.log('Loading indicator element:', loadingIndicator);
-        if (loadingIndicator) {
-          loadingIndicator.style.display = 'block';
-        }
-        
-        try {
-          const response = await fetch('/transform', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              tone: tone,
-              content: originalMarkdownForAI
-            })
-          });
-          
-          if (response.ok) {
-            const data = await response.json();
-            if (data.transformedContent) {
-              // Convert markdown to HTML for transformed content
-              // Escape HTML first so model output cannot inject markup
-              let transformedHtml = String(data.transformedContent)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
 
-              // Convert headers (order matters - do h3 first)
-              transformedHtml = transformedHtml.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-              transformedHtml = transformedHtml.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-              transformedHtml = transformedHtml.replace(/^# (.+)$/gm, '<h1>$1</h1>');
-              
-              // Convert bold and italic
-              transformedHtml = transformedHtml.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
-              transformedHtml = transformedHtml.replace(/\\*([^*]+)\\*/g, '<em>$1</em>');
-              
-              // Convert links
-              // Only allow http(s) and root-relative URLs; anything else renders as plain text
-              transformedHtml = transformedHtml.replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, function(match, text, url) {
-                if (/^(https?:\\/\\/|\\/(?!\\/))/i.test(url)) {
-                  return '<a href="' + url + '" rel="noopener noreferrer">' + text + '</a>';
-                }
-                return text;
-              });
-              
-              // Convert simple line breaks and paragraphs
-              transformedHtml = transformedHtml.replace(/\\n\\n/g, '</p><p>');
-              transformedHtml = transformedHtml.replace(/\\n/g, '<br>');
-              transformedHtml = '<p>' + transformedHtml + '</p>';
-              
-              // Clean up empty paragraphs
-              transformedHtml = transformedHtml.replace(/<p><\\/p>/g, '');
-              transformedHtml = transformedHtml.replace(/<p>(<h[1-6]>)/g, '$1');
-              transformedHtml = transformedHtml.replace(/(<\\/h[1-6]>)<\\/p>/g, '$1');
-              
-              document.getElementById('post-content').innerHTML = 
-                '<div class="transformed-content"><em>🎭 ' + tone.charAt(0).toUpperCase() + tone.slice(1) + ' version:</em><br><br>' + 
-                transformedHtml + '</div>';
-            }
-          } else {
-            document.getElementById('post-content').innerHTML = 
-              '<div class="transformed-content"><em>❌ Failed to transform content. Try again!</em></div>';
-          }
-        } catch (error) {
-          console.error('Transformation error:', error);
-          const postContent = document.getElementById('post-content');
-          if (postContent) {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'transformed-content';
-            const em = document.createElement('em');
-            em.textContent = '❌ Network error: ' + (error && error.message ? error.message : 'unknown error');
-            wrapper.appendChild(em);
-            postContent.replaceChildren(wrapper);
-          }
-        }
-        
-        // Hide loading indicator
-        document.getElementById('loading-indicator').style.display = 'none';
-      }
-    </script>
-  `;
-
-  // Subscription form temporarily disabled
-  const subscriptionForm = '';
-
-  const articleContent = `<article>
+  const articleContent = `<div class="reading-progress" aria-hidden="true"></div>
+<div class="article-wrap">
+  <article>
     <div id="post-content">${htmlBody}</div>
-    ${toneButtons}
-    ${subscriptionForm}
     ${buildMorePosts(post)}
     <div class="back-link"><a href="/">← Back to Home</a></div>
-  </article>`;
+  </article>
+</div>`;
 
   const postTitle = `${post.title} - ${SITE_NAME}`;
   const postDescription = makeDescription(post.mdContent);
@@ -415,10 +326,12 @@ if (fs.existsSync(pagesDir)) {
     
     const htmlBody = md.render(content);
     
-    const articleContent = `<article>
-      <div id="post-content">${htmlBody}</div>
-      <div class="back-link"><a href="/">← Back to Home</a></div>
-    </article>`;
+    const articleContent = `<div class="article-wrap">
+  <article>
+    <div id="post-content">${htmlBody}</div>
+    <div class="back-link"><a href="/">← Back to Home</a></div>
+  </article>
+</div>`;
 
     const pageTitle = `${title} - ${SITE_NAME}`;
     const pageDescription = makeDescription(content);
@@ -489,33 +402,54 @@ function generateSnippet(content, maxLength = 300) {
   return firstParagraph;
 }
 
-const postSnippets = postDataList
-  .filter(post => !post.unlisted)
-  .map(post => {
-  const dateFormatted = new Date(post.date).toLocaleDateString('en-US', {
+const homePosts = postDataList.filter((post) => !post.unlisted);
+
+const postCards = homePosts.map((post) => {
+  const dateFormatted = post.dateObj.toLocaleDateString('en-US', {
     year: 'numeric',
-    month: 'long', 
+    month: 'long',
     day: 'numeric'
   });
-  
-  const snippet = generateSnippet(post.mdContent);
-  const firstImage = extractFirstImage(post.mdContent);
+  const snippet = generateSnippet(post.mdContent, 240);
+  const minutes = readMinutes(post.mdContent);
   const draftIndicator = post.draft ? ' <span class="draft-badge">DRAFT</span>' : '';
-  
-  const imageSection = firstImage ? `<div class="post-image"><a href="${post.urlPath}"><img src="${firstImage}" alt="${post.title}"></a></div>` : '';
-  
+
   return `
-    <article class="post-snippet${post.draft ? ' draft-post' : ''}">
-      <h2><a href="${post.urlPath}">${post.title}${draftIndicator}</a></h2>
-      <div class="post-date">${dateFormatted}</div>
-      ${imageSection}
-      <div class="post-excerpt">${snippet}</div>
-      <div class="read-more">
-        <a href="${post.urlPath}">Read more →</a>
-      </div>
+    <article class="post-card${post.draft ? ' draft-post' : ''}">
+      <a class="post-card-link" href="${post.urlPath}">
+        <div class="post-card-meta"><time datetime="${post.date}">${dateFormatted}</time><span class="dot">·</span><span>${minutes} min read</span></div>
+        <h2 class="post-card-title">${post.title}${draftIndicator}</h2>
+        <p class="post-card-excerpt">${snippet}</p>
+        <span class="post-card-cta">Read →</span>
+      </a>
     </article>
   `;
 }).join('\n');
+
+const distinctYears = [...new Set(homePosts.map((p) => p.dateObj.getFullYear()))].sort((a, b) => b - a);
+
+const hero = `
+  <section class="hero">
+    <p class="hero-eyebrow">Notes from the lab</p>
+    <h1 class="hero-title">Tech, travel &amp; tinkering — from Puerto Rico and everywhere in between.</h1>
+    <p class="hero-sub">I&rsquo;m Adam Beguelin. I write about AI experiments, Home Assistant, home-lab tinkering, travel, and the occasional philosophical detour. <a href="/about">More about me →</a></p>
+    <div class="hero-stats">
+      <span class="hero-stat"><b>${homePosts.length}</b> posts</span>
+      <span class="hero-stat"><b>${distinctYears.length}</b> years of notes</span>
+      <span class="hero-stat">Press <b>/</b> to search</span>
+      <span class="hero-stat"><a href="/archive/">Browse the archive →</a></span>
+    </div>
+  </section>
+`;
+
+const indexMain = `
+  ${hero}
+  <div class="posts-heading">
+    <h2>Latest posts</h2>
+    <span class="count">${homePosts.length} total</span>
+  </div>
+  <div class="post-grid">${postCards}</div>
+`;
 
 const indexHtml = applyPageShell(baseTemplateContent, {
   title: SITE_NAME,
@@ -523,12 +457,73 @@ const indexHtml = applyPageShell(baseTemplateContent, {
   canonicalPath: "/",
   imagePath: DEFAULT_OG_IMAGE,
   type: "website",
-  mainContent: `<div id="post-list">${postSnippets}</div>`,
+  mainContent: indexMain,
   navLinks,
 });
 fs.writeFileSync(path.join(outputDir, 'index.html'), indexHtml);
 
-console.log("Rebuilt index.html with updated nav and default content.");
+console.log("Rebuilt index.html with hero, grid and archive link.");
+
+// 6b. Generate the full-text search index (published + listed posts only)
+const searchEntries = homePosts.map((post) => ({
+  t: post.title,
+  u: post.urlPath,
+  d: post.dateObj.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+  e: generateSnippet(post.mdContent, 220),
+  s: plainText(post.mdContent),
+}));
+const searchIndexJs = `window.__BLOG_SEARCH__ = ${JSON.stringify(searchEntries)};\n`;
+fs.writeFileSync(path.join(outputDir, 'search-index.js'), searchIndexJs);
+console.log(`Wrote search-index.js (${searchEntries.length} entries).`);
+
+// 6c. Generate the archive page (grouped by year)
+const archiveYearsNav = distinctYears
+  .map((year) => `<a href="#year-${year}">${year}</a>`)
+  .join('\n');
+
+// Add anchors for the year jump links
+const archiveYearsHtmlAnchored = distinctYears
+  .map((year) => {
+    const posts = homePosts.filter((p) => p.dateObj.getFullYear() === year);
+    const items = posts
+      .map((post) => {
+        const day = post.dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return `<li><a href="${post.urlPath}"><time datetime="${post.date}">${day}</time><span class="t">${post.title}</span></a></li>`;
+      })
+      .join('\n');
+    return `<section class="archive-year" id="year-${year}" data-year="${year}">
+      <h2>${year} <span class="year-count">${posts.length} post${posts.length === 1 ? '' : 's'}</span></h2>
+      <ul class="archive-list">${items}</ul>
+    </section>`;
+  })
+  .join('\n');
+
+const archiveContent = `
+  <div class="archive">
+    <header class="archive-head">
+      <h1>Archive</h1>
+      <p>Every published post, newest first. ${homePosts.length} in total across ${distinctYears.length} years.</p>
+      <label class="sr-only" for="archive-filter">Filter the archive by title</label>
+      <input type="search" id="archive-filter" class="archive-filter" placeholder="Filter by title…" autocomplete="off" spellcheck="false" />
+    </header>
+    <nav class="archive-years" aria-label="Jump to a year">${archiveYearsNav}</nav>
+    <div class="archive-body">${archiveYearsHtmlAnchored}</div>
+  </div>
+`;
+
+const archiveHtml = applyPageShell(baseTemplateContent, {
+  title: `Archive - ${SITE_NAME}`,
+  description: "Browse every post on Adam Beguelin's blog, grouped by year.",
+  canonicalPath: "/archive/",
+  imagePath: DEFAULT_OG_IMAGE,
+  type: "website",
+  mainContent: archiveContent,
+  navLinks,
+});
+const archiveDir = path.join(outputDir, 'archive');
+fs.mkdirSync(archiveDir, { recursive: true });
+fs.writeFileSync(path.join(archiveDir, 'index.html'), archiveHtml);
+console.log("Built archive page: /archive/index.html");
 
 // 7. robots.txt + sitemap.xml
 const robotsTxt = `User-agent: *
@@ -537,7 +532,6 @@ Disallow: /admin
 Disallow: /admin/
 Disallow: /stats
 Disallow: /track
-Disallow: /transform
 Disallow: /ga
 
 Sitemap: ${SITE_URL}/sitemap.xml
@@ -548,6 +542,7 @@ const newestLastmod = listedPosts.length ? String(listedPosts[0].date) : new Dat
 const sitemapUrls = [
   { loc: `${SITE_URL}/`, lastmod: newestLastmod },
   { loc: `${SITE_URL}/about`, lastmod: newestLastmod },
+  { loc: `${SITE_URL}/archive/`, lastmod: newestLastmod },
   ...postDataList.filter((post) => !post.unlisted).map((post) => ({
     loc: absoluteUrl(post.urlPath),
     lastmod: post.date,

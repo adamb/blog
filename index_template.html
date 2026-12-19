@@ -3,13 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
   <title><!-- PAGE_TITLE --></title>
   <!-- SEO_HEAD -->
   <link rel="icon" type="image/png" href="/assets/blogico.png" />
   <link rel="shortcut icon" href="/assets/blogico.png" />
   <link rel="apple-touch-icon" href="/assets/blogico.png" />
-  <script src="/assets/htmx.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="/assets/htmx.min.js" defer></script>
   <link rel="stylesheet" href="/assets/style.css" />
+  <script src="/search-index.js" defer></script>
+  <script src="/assets/search.js" defer></script>
   <!-- Public pages only: GA4 stub. Admin HTML must not include this. -->
   <script src="/ga" defer></script>
   <script>
@@ -28,31 +34,107 @@
 
     // Track HTMX navigation (but not visit counter requests)
     document.addEventListener('htmx:afterRequest', function(evt) {
-      if (evt.detail.successful && 
-          evt.detail.requestConfig && 
-          evt.detail.requestConfig.url && 
-          !evt.detail.requestConfig.url.includes('/visits') &&
-          !evt.detail.requestConfig.url.includes('/transform')) {
+      if (evt.detail.successful &&
+          evt.detail.requestConfig &&
+          evt.detail.requestConfig.url &&
+          !evt.detail.requestConfig.url.includes('/visits')) {
         trackVisit();
       }
     });
   </script>
 </head>
 <body>
-  <header>
-    <h1><a href="/" style="text-decoration: none; color: inherit;">Adam's Blog</a></h1>
-    <nav>
-      <a href="/about">About</a>
-      <!-- NAV_LINKS -->
-    </nav>
+  <a class="skip-link" href="#content">Skip to content</a>
+
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="/" aria-label="Adam's Blog — home">
+        <span class="brand-mark" aria-hidden="true">◆</span>
+        <span class="brand-name">Adam&rsquo;s Blog</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/archive/">Archive</a>
+        <a href="/about">About</a>
+        <!-- NAV_LINKS -->
+        <button type="button" class="search-toggle" aria-label="Search posts" aria-haspopup="dialog" aria-controls="search-overlay" data-search-open>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span class="search-toggle-label">Search</span>
+        </button>
+      </nav>
+    </div>
   </header>
+
+  <div class="search-overlay" id="search-overlay" role="dialog" aria-modal="true" aria-labelledby="search-title" hidden>
+    <div class="search-panel">
+      <div class="search-bar">
+        <svg class="search-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <label class="sr-only" for="search-input" id="search-title">Search posts</label>
+        <input
+          type="search"
+          id="search-input"
+          class="search-input"
+          placeholder="Search titles and full text…"
+          autocomplete="off"
+          spellcheck="false"
+          role="combobox"
+          aria-expanded="false"
+          aria-controls="search-results"
+          aria-autocomplete="list"
+          aria-activedescendant=""
+        />
+        <button type="button" class="search-close" aria-label="Close search" data-search-close>✕</button>
+      </div>
+      <p class="search-hint" id="search-status" aria-live="polite">Type to search across every post. <kbd>↑</kbd> <kbd>↓</kbd> to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close.</p>
+      <ul class="search-results" id="search-results" role="listbox" aria-label="Search results"></ul>
+    </div>
+  </div>
 
   <main id="content">
     <!-- MAIN_CONTENT -->
   </main>
 
-  <footer>
-    <p><a href="/about">About</a> • © <!-- YEAR --> Adam Beguelin • <!-- GIT_INFO --></p>
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <section class="subscribe" id="subscribe" aria-labelledby="subscribe-title">
+        <h2 class="subscribe-title" id="subscribe-title">Stay in the loop</h2>
+        <p class="subscribe-copy">Occasional notes on what I&rsquo;m building, breaking, and learning. No spam — unsubscribe anytime.</p>
+        <form class="subscribe-form" hx-post="/api/subscribe" hx-target="#subscribe-response" hx-swap="innerHTML">
+          <label class="sr-only" for="subscribe-email">Email address</label>
+          <input type="email" id="subscribe-email" name="email" placeholder="you@example.com" autocomplete="email" required />
+          <button type="submit">Subscribe</button>
+        </form>
+        <div id="subscribe-response" aria-live="polite"></div>
+      </section>
+
+      <nav class="footer-nav" aria-label="Footer">
+        <a href="/">Home</a>
+        <a href="/archive/">Archive</a>
+        <a href="/about">About</a>
+      </nav>
+
+      <p class="footer-meta">© <!-- YEAR --> Adam Beguelin · <span class="footer-git"><!-- GIT_INFO --></span></p>
+    </div>
   </footer>
+
+  <script>
+    // Subscription form: the /api/subscribe endpoint returns JSON, so
+    // translate it into accessible status text after HTMX swaps it in.
+    document.addEventListener('htmx:afterRequest', function (evt) {
+      var target = evt.detail && evt.detail.target;
+      if (!target || target.id !== 'subscribe-response') return;
+      var data = null;
+      try { data = JSON.parse(evt.detail.xhr.responseText); } catch (e) { /* ignore */ }
+      if (data && (data.success || data.alreadySubscribed)) {
+        target.innerHTML = '<p class="subscribe-ok" role="status">✓ ' + (data.message || 'Subscribed!') + '</p>';
+        var input = document.getElementById('subscribe-email');
+        if (input && data.success) input.value = '';
+      } else if (data && data.error) {
+        target.innerHTML = '<p class="subscribe-err" role="alert">' + data.error + '</p>';
+      } else {
+        target.innerHTML = '<p class="subscribe-err" role="alert">Something went wrong. Please try again.</p>';
+      }
+    });
+  </script>
 </body>
 </html>
