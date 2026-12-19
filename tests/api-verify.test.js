@@ -146,7 +146,9 @@ describe('Verify API', () => {
     });
 
     it('should handle welcome email sending failure gracefully', async () => {
-      // Mock email service to fail
+      // vi.doMock cannot affect the statically imported module, so reset the
+      // module registry, mock a failing email service, and import afresh.
+      vi.resetModules();
       vi.doMock('../functions/lib/email-service.js', () => ({
         EmailService: class MockEmailService {
           async sendWelcomeEmail() {
@@ -154,6 +156,7 @@ describe('Verify API', () => {
           }
         }
       }));
+      const { onRequestGet: failingVerify } = await import('../functions/api/verify.js');
 
       const subscriberData = JSON.stringify({
         subscribed: true,
@@ -169,13 +172,16 @@ describe('Verify API', () => {
       console.error = vi.fn(); // Mock console.error
 
       const request = new Request('http://localhost/api/verify?token=valid-token&email=test@example.com');
-      const response = await onRequestGet({ request, env: mockEnv });
+      const response = await failingVerify({ request, env: mockEnv });
       const html = await response.text();
 
       // Verification should still succeed even if welcome email fails
       expect(response.status).toBe(200);
       expect(html).toContain('Email Verified!');
       expect(console.error).toHaveBeenCalledWith('Failed to send welcome email:', expect.any(Error));
+
+      // Restore the default mock for later tests.
+      vi.resetModules();
     });
 
     it('should handle unexpected errors', async () => {

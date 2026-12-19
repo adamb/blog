@@ -5,9 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title><!-- PAGE_TITLE --></title>
   <!-- SEO_HEAD -->
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#070d1f" />
   <link rel="icon" type="image/png" href="/assets/blogico.png" />
   <link rel="shortcut icon" href="/assets/blogico.png" />
   <link rel="apple-touch-icon" href="/assets/blogico.png" />
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/atkinson-hyperlegible-400.woff2" crossorigin />
+  <link rel="preload" as="font" type="font/woff2" href="/assets/fonts/space-grotesk-var.woff2" crossorigin />
   <script src="/assets/htmx.min.js"></script>
   <link rel="stylesheet" href="/assets/style.css" />
   <!-- Public pages only: GA4 stub. Admin HTML must not include this. -->
@@ -28,31 +32,65 @@
 
     // Track HTMX navigation (but not visit counter requests)
     document.addEventListener('htmx:afterRequest', function(evt) {
-      if (evt.detail.successful && 
-          evt.detail.requestConfig && 
-          evt.detail.requestConfig.url && 
-          !evt.detail.requestConfig.url.includes('/visits') &&
-          !evt.detail.requestConfig.url.includes('/transform')) {
+      if (evt.detail.successful &&
+          evt.detail.requestConfig &&
+          evt.detail.requestConfig.url &&
+          !evt.detail.requestConfig.url.includes('/visits')) {
         trackVisit();
       }
     });
   </script>
 </head>
 <body>
-  <header>
-    <h1><a href="/" style="text-decoration: none; color: inherit;">Adam's Blog</a></h1>
-    <nav>
-      <a href="/about">About</a>
-      <!-- NAV_LINKS -->
-    </nav>
+  <a class="skip-link" href="#content">Skip to content</a>
+
+  <header class="site-header">
+    <div class="header-row">
+      <a class="wordmark" href="/">adam <span class="surname">beguelin</span><span class="wordmark-cursor" aria-hidden="true"></span></a>
+      <nav class="site-nav" aria-label="Main">
+        <a href="/search/">search</a>
+        <a href="/archive/">archive</a>
+        <a href="/about">about</a>
+        <!-- NAV_LINKS -->
+      </nav>
+    </div>
   </header>
 
   <main id="content">
     <!-- MAIN_CONTENT -->
   </main>
 
-  <footer>
-    <p><a href="/about">About</a> • © <!-- YEAR --> Adam Beguelin • <!-- GIT_INFO --></p>
+  <footer class="site-footer">
+    <div class="footer-row">
+      <p>© <!-- YEAR --> Adam Beguelin</p>
+      <nav aria-label="Footer">
+        <a href="/about">about</a>
+        <a href="/archive/">archive</a>
+        <a href="/search/">search</a>
+      </nav>
+      <p class="gitref"><!-- GIT_INFO --></p>
+    </div>
   </footer>
+
+  <script>
+    // Reading progress bar on article pages only.
+    (function () {
+      var article = document.querySelector('article.post');
+      if (!article) return;
+      var bar = document.createElement('div');
+      bar.className = 'reading-progress';
+      bar.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(bar);
+      function update() {
+        var doc = document.documentElement;
+        var scrollTop = window.scrollY || doc.scrollTop || 0;
+        var max = Math.max(1, doc.scrollHeight - window.innerHeight);
+        bar.style.width = ((scrollTop / max) * 100).toFixed(2) + '%';
+      }
+      window.addEventListener('scroll', update, { passive: true });
+      window.addEventListener('resize', update);
+      update();
+    })();
+  </script>
 </body>
 </html>

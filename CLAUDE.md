@@ -9,55 +9,43 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Draft Posts
 
-Posts can be marked as drafts by adding `draft: true` to the frontmatter. Draft posts are excluded from builds by default but can be included using the `--buildDrafts` or `-D` flag. Draft posts are visually marked with a "DRAFT" badge when included in builds.
+Posts can be marked as drafts by adding `draft: true` to the frontmatter. Draft posts are excluded from builds by default but can be included using the `--buildDrafts` or `-D` flag. Draft posts are visually marked with a "DRAFT" badge when included in builds. Drafts and `unlisted: true` posts are always excluded from `/archive/` and `/search/`.
 
 ## Architecture
 
-This is a static blog built with HTMX that generates HTML from markdown files with AI-powered content transformation features. The core workflow:
+This is a static blog built with HTMX that generates HTML from markdown files ("Neon Tide" theme: dark navy + cyan, Space Grotesk / Atkinson Hyperlegible / JetBrains Mono — self-hosted in `assets/fonts/`). The core workflow:
 
 1. **Content Creation**: Write posts as markdown files in `posts_src/` (static pages go in `pages/`)
-2. **Build Process**: `build.js` converts markdown to HTML using markdown-it, wraps content in `<article>` tags with AI transformation controls, and generates full HTML pages using `index_template.html` as the base template
-3. **Navigation**: Builds dynamic navigation links with HTMX attributes for SPA-like behavior
-4. **AI Transformation**: Posts can be transformed into different tones (sarcastic, tech bro, uber snarky) using Cloudflare Workers AI
-5. **Deployment**: Uses Cloudflare Pages with KV storage for visit tracking and AI transformation caching
+2. **Build Process**: `build.js` converts markdown to HTML using markdown-it, wraps content in `<article>` tags, and generates full HTML pages using `index_template.html` as the base template
+3. **Navigation**: Header/footer links to home, `/search/`, `/archive/`, and `/about`; post pages get prev/next "keep reading" links
+4. **Search & Archive**: `build.js` emits `/archive/index.html` (all listed published posts by year) and `/search/index.html` plus `/assets/search-index.json` (full-text index of the same set — excludes drafts and unlisted)
+5. **Deployment**: Uses Cloudflare Pages with KV storage for visit tracking
 
 ### Key Files
 
-- `build.js` - Main build script that processes markdown and generates HTML
+- `build.js` - Main build script that processes markdown and generates HTML (posts, index, archive, search, sitemap, robots, 404, redirects)
 - `index_template.html` - Base template with `<!-- NAV_LINKS -->` and `<!-- MAIN_CONTENT -->` placeholders
+- `assets/style.css` - "Neon Tide" design system
+- `assets/search.js` - Client-side full-text search (loaded by the `/search/` page)
 - `posts_src/*.md` - Source markdown files for blog posts (use `# Title` for the first line to set page title)
 - `pages/*.md` - Source markdown files for static pages (like about)
 - `dist/` - Generated HTML files and assets (auto-created, don't edit directly)
 - `functions/track.js` - Cloudflare Pages function for visit tracking
-- `functions/transform.js` - AI transformation endpoint with caching
 - `functions/visits.js` - Visit counter API
 - `functions/stats.js` - Analytics endpoint
 - `admin.js` - Analytics worker (separate from main blog)
 
-### HTMX Integration
+### Search & Archive
 
-Navigation uses HTMX for dynamic content loading:
-- Links use `hx-get`, `hx-select="article"`, `hx-target="#content"`, and `hx-push-url="true"`
-- Supports both HTMX navigation and direct URL access
-
-### AI Transformation System
-
-Posts include transformation buttons that allow readers to rewrite content in different tones:
-- **Sarcastic**: Dripping with sarcasm and subtle mockery
-- **Tech Bro**: Silicon Valley buzzwords and excessive enthusiasm  
-- **Uber Snarky**: Maximum attitude with condescending contempt
-
-Transformations use Cloudflare Workers AI (@cf/meta/llama-3.1-8b-instruct-fast) with KV caching:
-- Cache key: `ai_transform_[SHA-256 hash of tone::content]`
-- TTL: 1 week to reduce AI API calls
-- Functions provide mock responses when AI binding unavailable (local dev)
+- The archive (`/archive/`) is static HTML listing every published, listed post grouped by year. Drafts and unlisted posts are never included.
+- Search (`/search/`) loads `/assets/search-index.json` — build-time JSON with title, date, read time, and plain-text body of each published post — and scores it client-side in `assets/search.js`.
+- Search accessibility: labelled input, `role="search"` form (GET fallback), `role="status"` live region for result counts, keyboard `/` focus shortcut, `Esc` to clear, and shareable `?q=` URLs.
 
 ### Cloudflare Pages Setup
 
 - Uses `wrangler.toml` for configuration
-- KV namespace `VISIT_LOG` for tracking and AI caching (different bindings for preview/production)
-- Workers AI binding for content transformation
-- Functions at `/functions/` provide API endpoints for tracking, analytics, and AI transformation
+- KV namespace `VISIT_LOG` for visit tracking (different bindings for preview/production)
+- Functions at `/functions/` provide API endpoints for tracking, analytics, and subscriptions
 
 ## Email Subscription System
 

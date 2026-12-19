@@ -24,6 +24,9 @@ export async function onRequestPost({ request, env }) {
       });
     }
 
+    // Normalize email before validating so casing and stray whitespace behave predictably
+    email = String(email).toLowerCase().trim();
+
     if (!validateEmail(email)) {
       return new Response(JSON.stringify({ 
         error: 'Please enter a valid email address' 
@@ -33,8 +36,7 @@ export async function onRequestPost({ request, env }) {
       });
     }
 
-    // Normalize email
-    email = email.toLowerCase().trim();
+    // (Email already normalized above: lowercased and trimmed before validation)
 
     if (!env.BLOG_SUBS) {
       return new Response(JSON.stringify({

@@ -55,6 +55,46 @@ function extractFirstImage(content) {
   return imageMatch ? imageMatch[2] : null;
 }
 
+// ---------- New design helpers ----------
+
+const READ_WORDS_PER_MINUTE = 220;
+
+function countWords(markdown) {
+  return markdown.split(/\s+/).filter(Boolean).length;
+}
+
+function readingMinutes(markdown) {
+  return Math.max(1, Math.round(countWords(markdown) / READ_WORDS_PER_MINUTE));
+}
+
+function fmtLongDate(dateStr) {
+  return new Date(dateStr).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+function fmtShortDate(dateStr) {
+  return new Date(dateStr).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: '2-digit' });
+}
+
+function fmtMonthDay(dateStr) {
+  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
+}
+
+// Markdown -> plain text for the search index (keeps words, drops syntax)
+function stripMarkdownForIndex(markdown) {
+  return markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1 ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/[*_`]/g, ' ')
+    .replace(/&[a-z]+;|&#\d+;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function buildSeoHead({ title, description, canonicalPath, imagePath, type = "article" }) {
   const canonical = absoluteUrl(canonicalPath);
   const image = absoluteUrl(imagePath || DEFAULT_OG_IMAGE);
@@ -167,13 +207,14 @@ const postDataList = fs
     const dirPath = path.join(outputDir, String(year), month, slug);
     const outputFilePath = path.join(dirPath, 'index.html');
     
-    return { 
-      slug, 
-      title, 
-      date, 
+    return {
+      slug,
+      title,
+      date,
       draft,
       unlisted,
-      mdContent: content, 
+      readMins: readingMinutes(content),
+      mdContent: content,
       urlPath,
       dirPath,
       filePath: outputFilePath,
@@ -213,168 +254,40 @@ function buildMorePosts(post) {
   const y = post.dateObj.getFullYear();
   listedPosts.filter((p) => p.dateObj.getFullYear() === y && !seen.has(p)).slice(0, 3).forEach((p) => add(p, ""));
   if (!items.length) return "";
-  return `<nav class="more-posts"><h3>More posts</h3><ul>${items.join("")}</ul></nav>`;
+  return `<nav class="more-posts"><h3>Keep reading</h3><ul>${items.join("")}</ul></nav>`;
 }
 
 // 3. Generate individual full HTML pages for each post
 const baseTemplateContent = fs.readFileSync(templatePath, "utf8");
 
 postDataList.forEach((post) => {
-  // Add date and visit counter after first header
+  // Inject a metadata chip line right after the first H1 heading
   let contentWithDate = post.mdContent;
   const firstHeaderMatch = contentWithDate.match(/^(# .+)$/m);
   if (firstHeaderMatch) {
-    const dateFormatted = new Date(post.date).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
+    const dateFormatted = fmtLongDate(post.date);
     const encodedPath = encodeURIComponent(post.urlPath);
     const visitCounter = `<span class="visit-counter" hx-get="/visits?path=${encodedPath}" hx-trigger="load" hx-swap="innerHTML">
       <span class="visit-count">👁️ Loading...</span>
     </span>`;
-    const draftIndicator = post.draft ? ' • <span class="draft-badge">DRAFT</span>' : '';
+    const draftBadge = post.draft ? '<span class="draft-badge">Draft</span>' : '';
+    const metaLine = `<p class="post-meta"><time datetime="${post.date}">${dateFormatted}</time><span class="sep">/</span>${post.readMins} min read<span class="sep">/</span>${visitCounter}${draftBadge}</p>`;
     contentWithDate = contentWithDate.replace(
       firstHeaderMatch[0],
-      `${firstHeaderMatch[0]}\n*${dateFormatted} • ${visitCounter}${draftIndicator}*`
+      `${firstHeaderMatch[0]}\n\n${metaLine}`
     );
   }
-  
-  const htmlBody = md.render(contentWithDate);
-  
-  // Create tone transformation buttons
-  // Remove script tags from HTML for tone transformation storage
-  const htmlBodyForTone = htmlBody.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-  
-  const toneButtons = `
-    <div class="tone-controls">
-      <h3>🎭 Transform This Post</h3>
-      <div class="tone-buttons">
-        <button onclick="transformPost('sarcastic')" class="tone-btn">
-          😏 Sarcastic
-        </button>
-        <button onclick="transformPost('techbro')" class="tone-btn">
-          🚀 Tech Bro
-        </button>
-        <button onclick="transformPost('ubersnarky')" class="tone-btn">
-          😤 Uber Snarky
-        </button>
-        <button onclick="restoreOriginal()" class="tone-btn restore-btn">
-          🔄 Original
-        </button>
-      </div>
-      <div id="loading-indicator" class="loading-indicator" style="display: none;">
-        <span class="loading-text">🤖 AI is thinking... probably judging your writing style...</span>
-      </div>
-    </div>
-    
-    <script>
-      // Store only the text content for AI transformation (no scripts)
-      const originalMarkdownForAI = ${JSON.stringify(post.mdContent.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')).replace(/</g, '\\u003c')};
-      
-      function restoreOriginal() {
-        // Simply reload the page to restore original content
-        window.location.reload();
-      }
-      
-      async function transformPost(tone) {
-        console.log('transformPost called with tone:', tone);
-        
-        // Show loading indicator
-        const loadingIndicator = document.getElementById('loading-indicator');
-        console.log('Loading indicator element:', loadingIndicator);
-        if (loadingIndicator) {
-          loadingIndicator.style.display = 'block';
-        }
-        
-        try {
-          const response = await fetch('/transform', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              tone: tone,
-              content: originalMarkdownForAI
-            })
-          });
-          
-          if (response.ok) {
-            const data = await response.json();
-            if (data.transformedContent) {
-              // Convert markdown to HTML for transformed content
-              // Escape HTML first so model output cannot inject markup
-              let transformedHtml = String(data.transformedContent)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
 
-              // Convert headers (order matters - do h3 first)
-              transformedHtml = transformedHtml.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-              transformedHtml = transformedHtml.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-              transformedHtml = transformedHtml.replace(/^# (.+)$/gm, '<h1>$1</h1>');
-              
-              // Convert bold and italic
-              transformedHtml = transformedHtml.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
-              transformedHtml = transformedHtml.replace(/\\*([^*]+)\\*/g, '<em>$1</em>');
-              
-              // Convert links
-              // Only allow http(s) and root-relative URLs; anything else renders as plain text
-              transformedHtml = transformedHtml.replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, function(match, text, url) {
-                if (/^(https?:\\/\\/|\\/(?!\\/))/i.test(url)) {
-                  return '<a href="' + url + '" rel="noopener noreferrer">' + text + '</a>';
-                }
-                return text;
-              });
-              
-              // Convert simple line breaks and paragraphs
-              transformedHtml = transformedHtml.replace(/\\n\\n/g, '</p><p>');
-              transformedHtml = transformedHtml.replace(/\\n/g, '<br>');
-              transformedHtml = '<p>' + transformedHtml + '</p>';
-              
-              // Clean up empty paragraphs
-              transformedHtml = transformedHtml.replace(/<p><\\/p>/g, '');
-              transformedHtml = transformedHtml.replace(/<p>(<h[1-6]>)/g, '$1');
-              transformedHtml = transformedHtml.replace(/(<\\/h[1-6]>)<\\/p>/g, '$1');
-              
-              document.getElementById('post-content').innerHTML = 
-                '<div class="transformed-content"><em>🎭 ' + tone.charAt(0).toUpperCase() + tone.slice(1) + ' version:</em><br><br>' + 
-                transformedHtml + '</div>';
-            }
-          } else {
-            document.getElementById('post-content').innerHTML = 
-              '<div class="transformed-content"><em>❌ Failed to transform content. Try again!</em></div>';
-          }
-        } catch (error) {
-          console.error('Transformation error:', error);
-          const postContent = document.getElementById('post-content');
-          if (postContent) {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'transformed-content';
-            const em = document.createElement('em');
-            em.textContent = '❌ Network error: ' + (error && error.message ? error.message : 'unknown error');
-            wrapper.appendChild(em);
-            postContent.replaceChildren(wrapper);
-          }
-        }
-        
-        // Hide loading indicator
-        document.getElementById('loading-indicator').style.display = 'none';
-      }
-    </script>
-  `;
+  const htmlBody = md.render(contentWithDate);
 
   // Subscription form temporarily disabled
   const subscriptionForm = '';
 
-  const articleContent = `<article>
+  const articleContent = `<article class="post">
     <div id="post-content">${htmlBody}</div>
-    ${toneButtons}
     ${subscriptionForm}
     ${buildMorePosts(post)}
-    <div class="back-link"><a href="/">← Back to Home</a></div>
+    <div class="back-link"><a href="/">← Back to Home</a><a href="/archive/">Browse archive</a><a href="/search/">Search</a></div>
   </article>`;
 
   const postTitle = `${post.title} - ${SITE_NAME}`;
@@ -445,23 +358,27 @@ if (!fs.existsSync(assetsDir)) {
   fs.mkdirSync(assetsDir, { recursive: true });
 }
 
-// Copy assets
+// Copy assets (recursively — handles subdirectories like assets/fonts/)
 const sourceAssetsDir = 'assets';
+function copyAssetsRecursive(srcDir, destDir) {
+  let copied = 0;
+  for (const entry of fs.readdirSync(srcDir)) {
+    if (entry.startsWith('.')) continue; // Skip hidden files/directories
+    const srcPath = path.join(srcDir, entry);
+    const destPath = path.join(destDir, entry);
+    if (fs.statSync(srcPath).isDirectory()) {
+      fs.mkdirSync(destPath, { recursive: true });
+      copied += copyAssetsRecursive(srcPath, destPath);
+    } else {
+      fs.copyFileSync(srcPath, destPath);
+      copied += 1;
+    }
+  }
+  return copied;
+}
 if (fs.existsSync(sourceAssetsDir)) {
-  const assetFiles = fs.readdirSync(sourceAssetsDir)
-    .filter(file => !file.startsWith('.')) // Skip hidden files/directories
-    .filter(file => {
-      const stat = fs.statSync(path.join(sourceAssetsDir, file));
-      return stat.isFile(); // Only copy regular files
-    });
-  
-  assetFiles.forEach(file => {
-    fs.copyFileSync(
-      path.join(sourceAssetsDir, file),
-      path.join(assetsDir, file)
-    );
-  });
-  console.log(`Copied ${assetFiles.length} asset files to dist/assets/`);
+  const assetFileCount = copyAssetsRecursive(sourceAssetsDir, assetsDir);
+  console.log(`Copied ${assetFileCount} asset files to dist/assets/`);
 }
 
 // 6. Generate index page with post snippets
@@ -489,33 +406,83 @@ function generateSnippet(content, maxLength = 300) {
   return firstParagraph;
 }
 
-const postSnippets = postDataList
-  .filter(post => !post.unlisted)
-  .map(post => {
-  const dateFormatted = new Date(post.date).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long', 
-    day: 'numeric'
-  });
-  
-  const snippet = generateSnippet(post.mdContent);
-  const firstImage = extractFirstImage(post.mdContent);
-  const draftIndicator = post.draft ? ' <span class="draft-badge">DRAFT</span>' : '';
-  
-  const imageSection = firstImage ? `<div class="post-image"><a href="${post.urlPath}"><img src="${firstImage}" alt="${post.title}"></a></div>` : '';
-  
-  return `
-    <article class="post-snippet${post.draft ? ' draft-post' : ''}">
-      <h2><a href="${post.urlPath}">${post.title}${draftIndicator}</a></h2>
-      <div class="post-date">${dateFormatted}</div>
-      ${imageSection}
-      <div class="post-excerpt">${snippet}</div>
-      <div class="read-more">
-        <a href="${post.urlPath}">Read more →</a>
+// Home page: hero + featured latest post + chronological ledger
+const heroPosts = postDataList.filter((post) => !post.unlisted);
+const totalWords = listedPosts.reduce((sum, p) => sum + countWords(p.mdContent), 0);
+const totalWordsLabel = totalWords >= 1000 ? `${Math.round(totalWords / 1000)}k` : String(totalWords);
+const latestPost = listedPosts[0] || heroPosts[0];
+
+const heroWave = `<svg class="hero-wave" viewBox="0 0 700 70" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M0 35 Q 35 0, 70 35 T 140 35 T 210 35 T 280 35 T 350 35 T 420 35 T 490 35 T 560 35 T 630 35 T 700 35" stroke="rgba(0,242,255,0.55)" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="6 10"/>
+      <path d="M0 35 Q 35 14, 70 35 T 140 35 T 210 35 T 280 35 T 350 35 T 420 35 T 490 35 T 560 35 T 630 35 T 700 35" stroke="rgba(0,242,255,0.18)" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>`;
+
+const hero = `
+  <section class="hero wrap">
+    <p class="hero-kicker"><b>&gt;_</b> tech · travel · home automation · ai</p>
+    <h1 class="hero-title">Adam's <span class="accent">Blog</span><span class="hero-underscore" aria-hidden="true">_</span></h1>
+    <p class="hero-sub">${DEFAULT_DESCRIPTION}</p>
+    <div class="hero-stats">
+      <span><b>${listedPosts.length}</b> posts</span>
+      <span><b>${totalWordsLabel}</b> words</span>
+      <span>updated <b>${latestPost ? fmtShortDate(latestPost.date) : "—"}</b></span>
+      <span>puerto rico → everywhere</span>
+    </div>
+    <div class="hero-cta">
+      <a class="btn" href="/archive/">Browse the archive →</a>
+      <a class="btn btn-ghost" href="/search/">🔍 Full-text search</a>
+    </div>
+    ${heroWave}
+  </section>`;
+
+const featured = heroPosts[0];
+let featuredHtml = '';
+if (featured) {
+  const featuredImage = extractFirstImage(featured.mdContent);
+  const mediaBlock = featuredImage
+    ? `<div class="featured-media"><img src="${featuredImage}" alt="" loading="eager"></div>`
+    : '';
+  featuredHtml = `
+  <section class="featured wrap">
+    <h2 class="sr-only">Latest post</h2>
+    <a class="featured-card${featuredImage ? '' : ' solo'}" href="${featured.urlPath}">
+      ${mediaBlock}
+      <div class="featured-body">
+        <p class="featured-tag"><span class="live-dot" aria-hidden="true"></span>Latest</p>
+        <h3 class="featured-title">${escapeHtmlAttr(featured.title)}</h3>
+        <p class="featured-excerpt">${escapeHtmlAttr(generateSnippet(featured.mdContent, 260))}</p>
+        <p class="post-meta"><time datetime="${featured.date}">${fmtLongDate(featured.date)}</time><span class="sep">/</span>${featured.readMins} min read</p>
       </div>
-    </article>
+    </a>
+  </section>`;
+}
+
+const ledgerEntries = heroPosts.slice(1).map((post, i) => {
+  const snippet = generateSnippet(post.mdContent, 220);
+  const firstImage = extractFirstImage(post.mdContent);
+  const draftBadge = post.draft ? '<span class="draft-badge">Draft</span>' : '';
+  return `
+    <li class="post-entry">
+      <a class="post-entry-link" href="${post.urlPath}">
+        <span class="post-idx" aria-hidden="true">${String(i + 2).padStart(2, '0')}</span>
+        <span class="post-entry-body">
+          <span class="post-entry-meta"><time datetime="${post.date}">${fmtShortDate(post.date)}</time> · ${post.readMins} min read${draftBadge ? ' · ' + draftBadge : ''}</span>
+          <span class="post-entry-title">${escapeHtmlAttr(post.title)}</span>
+          <span class="post-entry-excerpt">${escapeHtmlAttr(snippet)}</span>
+        </span>
+        ${firstImage ? `<span class="post-entry-thumb" aria-hidden="true"><img src="${firstImage}" alt="" loading="lazy"></span>` : ''}
+      </a>
+    </li>
   `;
 }).join('\n');
+
+const indexMainContent = `${hero}
+${featuredHtml}
+<section class="post-list-section wrap">
+  <div class="section-head"><h2 class="section-title">Recent posts</h2><span class="section-note">${listedPosts.length} published</span></div>
+  <ol class="post-list">${ledgerEntries}</ol>
+  <div class="hero-cta"><a class="btn" href="/archive/">Full archive (${listedPosts.length} posts) →</a><a class="btn btn-ghost" href="/search/">🔍 Search all posts</a></div>
+</section>`;
 
 const indexHtml = applyPageShell(baseTemplateContent, {
   title: SITE_NAME,
@@ -523,12 +490,104 @@ const indexHtml = applyPageShell(baseTemplateContent, {
   canonicalPath: "/",
   imagePath: DEFAULT_OG_IMAGE,
   type: "website",
-  mainContent: `<div id="post-list">${postSnippets}</div>`,
+  mainContent: indexMainContent,
   navLinks,
 });
 fs.writeFileSync(path.join(outputDir, 'index.html'), indexHtml);
 
-console.log("Rebuilt index.html with updated nav and default content.");
+console.log("Rebuilt index.html with hero, featured post, and ledger.");
+
+// 6b. Archive page: every listed published post, grouped by year
+const archiveGroups = new Map();
+listedPosts.forEach((post) => {
+  const year = String(post.dateObj.getFullYear());
+  if (!archiveGroups.has(year)) archiveGroups.set(year, []);
+  archiveGroups.get(year).push(post);
+});
+const archiveYearKeys = [...archiveGroups.keys()].sort((a, b) => Number(b) - Number(a));
+
+const archiveYearsHtml = archiveYearKeys.map((year) => {
+  const postsInYear = archiveGroups.get(year);
+  const rows = postsInYear.map((post) => `
+      <li><a href="${post.urlPath}">
+        <span class="archive-date mono">${fmtMonthDay(post.date)}</span>
+        <span class="archive-item-title">${escapeHtmlAttr(post.title)}</span>
+        <span class="archive-time">${post.readMins} min</span>
+      </a></li>
+    `).join('\n');
+  return `
+  <section class="archive-year-block">
+    <h2 class="archive-year-title">${year} <b>· ${postsInYear.length} post${postsInYear.length === 1 ? '' : 's'}</b></h2>
+    <ul class="archive-list">${rows}
+    </ul>
+  </section>`;
+}).join('\n');
+
+const archiveMainContent = `<article class="archive">
+  <header class="archive-head">
+    <h1 class="archive-title-large">The <span class="accent">Archive</span></h1>
+    <p class="archive-stats">${listedPosts.length} published posts · ${archiveYearKeys.length ? `${archiveYearKeys[archiveYearKeys.length - 1]} – ${archiveYearKeys[0]}` : ''} · words and waves</p>
+  </header>
+  ${archiveYearsHtml}
+  <div class="back-link"><a href="/">← Back to Home</a><a href="/search/">🔍 Full-text search</a></div>
+</article>`;
+
+const archiveHtml = applyPageShell(baseTemplateContent, {
+  title: `Archive - ${SITE_NAME}`,
+  description: `Every published post on ${SITE_NAME}, grouped by year — tech, travel, Home Assistant, and AI experiments.`,
+  canonicalPath: "/archive",
+  imagePath: DEFAULT_OG_IMAGE,
+  type: "website",
+  mainContent: archiveMainContent,
+  navLinks,
+});
+fs.mkdirSync(path.join(outputDir, 'archive'), { recursive: true });
+fs.writeFileSync(path.join(outputDir, 'archive', 'index.html'), archiveHtml);
+console.log(`Built archive page (${listedPosts.length} posts).`);
+
+// 6c. Search page + full-text search index (listed, published posts only)
+const searchEntries = listedPosts.map((post) => ({
+  u: post.urlPath,
+  t: post.title,
+  d: post.date,
+  m: post.readMins,
+  b: stripMarkdownForIndex(post.mdContent).slice(0, 100000),
+}));
+fs.writeFileSync(
+  path.join(outputDir, 'assets', 'search-index.json'),
+  JSON.stringify({ v: 1, posts: searchEntries })
+);
+
+const searchMainContent = `<article class="search-page">
+  <header class="search-head">
+    <h1 class="archive-title-large">Search<span class="accent">_</span></h1>
+    <p class="archive-stats">full text across ${listedPosts.length} published posts</p>
+  </header>
+  <form class="search-box" action="/search/" method="get" role="search" id="search-form">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+    <label class="sr-only" for="q">Search all posts</label>
+    <input id="q" name="q" type="search" placeholder="Type to search the archive…" autocomplete="off" spellcheck="false" />
+    <kbd class="search-key-hint" aria-hidden="true">press /</kbd>
+  </form>
+  <p class="search-status" id="search-status" role="status" aria-live="polite">Loading search index…</p>
+  <ol class="search-results" id="search-results"></ol>
+  <noscript><p class="search-noscript">JavaScript is off, so search can't run here. Every post is listed in the <a href="/archive/">archive</a>.</p></noscript>
+  <script src="/assets/search.js" defer></script>
+  <div class="back-link"><a href="/">← Back to Home</a><a href="/archive/">Browse archive</a></div>
+</article>`;
+
+const searchHtml = applyPageShell(baseTemplateContent, {
+  title: `Search - ${SITE_NAME}`,
+  description: `Full-text search across every published post on ${SITE_NAME}.`,
+  canonicalPath: "/search",
+  imagePath: DEFAULT_OG_IMAGE,
+  type: "website",
+  mainContent: searchMainContent,
+  navLinks,
+});
+fs.mkdirSync(path.join(outputDir, 'search'), { recursive: true });
+fs.writeFileSync(path.join(outputDir, 'search', 'index.html'), searchHtml);
+console.log(`Built search page (index: ${searchEntries.length} posts, ${Math.round(JSON.stringify(searchEntries).length / 1024)} KB).`);
 
 // 7. robots.txt + sitemap.xml
 const robotsTxt = `User-agent: *
@@ -537,7 +596,6 @@ Disallow: /admin
 Disallow: /admin/
 Disallow: /stats
 Disallow: /track
-Disallow: /transform
 Disallow: /ga
 
 Sitemap: ${SITE_URL}/sitemap.xml
@@ -548,6 +606,7 @@ const newestLastmod = listedPosts.length ? String(listedPosts[0].date) : new Dat
 const sitemapUrls = [
   { loc: `${SITE_URL}/`, lastmod: newestLastmod },
   { loc: `${SITE_URL}/about`, lastmod: newestLastmod },
+  { loc: `${SITE_URL}/archive`, lastmod: newestLastmod },
   ...postDataList.filter((post) => !post.unlisted).map((post) => ({
     loc: absoluteUrl(post.urlPath),
     lastmod: post.date,
@@ -574,7 +633,12 @@ let notFoundHtml = applyPageShell(baseTemplateContent, {
   canonicalPath: "/",
   imagePath: DEFAULT_OG_IMAGE,
   type: "website",
-  mainContent: `<article><h1>Not found</h1><p>Sorry, that page does not exist.</p><div class="back-link"><a href="/">← Back to Home</a></div></article>`,
+  mainContent: `<article class="not-found">
+    <p class="code-404" aria-hidden="true">404</p>
+    <h1 class="sr-only">Not found</h1>
+    <p>Signal lost — that page drifted out of orbit. Try the archive or search instead.</p>
+    <div class="back-link"><a href="/">← Back to Home</a><a href="/archive/">Browse archive</a><a href="/search/">Search</a></div>
+  </article>`,
   navLinks,
 });
 notFoundHtml = notFoundHtml
