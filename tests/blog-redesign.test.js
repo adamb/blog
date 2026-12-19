@@ -130,6 +130,9 @@ describe("Blog build, archive, search index & AI retirement", () => {
     expect(postHtml).toContain("fetch('/track'");
     expect(postHtml).toContain('hx-get="/visits?path=%2F2026%2F09%2Fcan-a-yard-camera-tell-if-my-beach-gate-is-open%2F"');
     expect(postHtml).toContain('action="/api/subscribe"');
+    const header = postHtml.split("</header>")[0];
+    expect(header).toContain('id="open-search-btn"');
+    expect(header).toContain('href="/api/subscribe">Subscribe</a>');
     expect(postHtml).toContain('<div class="table-wrap"><table>');
 
     const archiveHtml = fs.readFileSync(path.join(tmpDir, "archive/index.html"), "utf8");

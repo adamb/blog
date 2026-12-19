@@ -56,22 +56,25 @@
         <!-- NAV_LINKS -->
       </nav>
 
-      <button
-        type="button"
-        class="search-trigger"
-        id="open-search-btn"
-        data-open-search
-        aria-haspopup="dialog"
-        aria-controls="search-dialog"
-        aria-label="Search posts (press slash)"
-      >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
-        <span class="search-trigger-label">Search</span>
-        <kbd class="search-kbd" aria-hidden="true">/</kbd>
-      </button>
+      <div class="header-actions">
+        <button
+          type="button"
+          class="search-trigger"
+          id="open-search-btn"
+          data-open-search
+          aria-haspopup="dialog"
+          aria-controls="search-dialog"
+          aria-label="Search posts (press slash)"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <span class="search-trigger-label">Search</span>
+          <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        </button>
+        <a class="btn-primary" href="/api/subscribe">Subscribe</a>
+      </div>
     </div>
   </header>
 
