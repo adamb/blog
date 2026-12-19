@@ -522,7 +522,7 @@ main#content {
   padding: 48px 0 70px;
 }
 
-article { position: relative; }
+article { position: relative; overflow-wrap: anywhere; }
 
 article h1 {
   font-family: var(--font-display);
@@ -894,6 +894,10 @@ article th { font-family: var(--font-display); color: var(--cyan-soft); backgrou
 }
 
 @media (max-width: 480px) {
+  /* The brand already links home. */
+  .site-nav a[href="/"] { display: none; }
+  .site-nav, .site-header-inner { gap: 4px; }
+  .site-header-inner { padding-inline: 10px; }
   .site-nav a { padding: 8px 9px; font-size: 0.86rem; }
   .hero-title { font-size: 2.2rem; }
 }
