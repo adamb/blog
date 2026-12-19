@@ -36,6 +36,11 @@ export async function onRequestGet({ request, env }) {
     const subscriber = JSON.parse(subscriberData);
 
     // Check if already verified
+    if (!subscriber.subscribed) {
+      return new Response(generateErrorPage('Please subscribe again to request a new link.'), {
+        status: 400, headers: { 'Content-Type': 'text/html' }
+      });
+    }
     if (subscriber.verified) {
       return new Response(generateSuccessPage('Your email is already verified! You\'re all set to receive updates.', true), {
         status: 200,
@@ -68,7 +73,7 @@ export async function onRequestGet({ request, env }) {
       // Don't fail the verification if welcome email fails
     }
 
-    return new Response(generateSuccessPage('Email verified successfully! Welcome to Adam\'s Blog. You should receive a welcome email shortly.'), {
+    return new Response(generateSuccessPage('Email verified successfully! Welcome to Adam\'s Blog.'), {
       status: 200,
       headers: { 'Content-Type': 'text/html' }
     });

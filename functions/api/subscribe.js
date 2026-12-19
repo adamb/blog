@@ -14,6 +14,7 @@ export async function onRequestPost({ request, env }) {
       email = formData.get('email');
     }
 
+    if (typeof email === 'string') email = email.trim().toLowerCase();
     // Validate email
     if (!email) {
       return new Response(JSON.stringify({ 
@@ -33,9 +34,6 @@ export async function onRequestPost({ request, env }) {
       });
     }
 
-    // Normalize email
-    email = email.toLowerCase().trim();
-
     if (!env.BLOG_SUBS) {
       return new Response(JSON.stringify({
         error: 'Subscription service is temporarily unavailable.'
@@ -50,7 +48,7 @@ export async function onRequestPost({ request, env }) {
     if (existingSubscriber) {
       const subscriber = JSON.parse(existingSubscriber);
       
-      if (subscriber.verified) {
+      if (subscriber.verified && subscriber.subscribed) {
         return new Response(JSON.stringify({ 
           message: 'You are already subscribed!',
           alreadySubscribed: true
@@ -60,8 +58,10 @@ export async function onRequestPost({ request, env }) {
         });
       }
       
-      // If not verified, we'll resend verification email
-      console.log('Resending verification email for', email);
+      // Do not rotate a link immediately after a successful signup.
+      if (subscriber.subscribed && Date.now() - Date.parse(subscriber.subscribedAt) < 60000) {
+        return Response.json({ error: 'Please wait a minute before requesting another email.' }, { status: 429 });
+      }
     }
 
     // Generate tokens
@@ -69,7 +69,7 @@ export async function onRequestPost({ request, env }) {
     const unsubscribeToken = generateToken();
     const now = new Date().toISOString();
 
-    // Store subscriber data
+    // Only replace a previous record after the provider accepts the email.
     const subscriberData = {
       subscribed: true,
       verified: false,
@@ -80,14 +80,13 @@ export async function onRequestPost({ request, env }) {
       unsubscribedAt: null
     };
 
-    await env.BLOG_SUBS.put(`email:${email}`, JSON.stringify(subscriberData));
-
     // Send verification email
     const emailService = new EmailService(env);
     try {
-      const result = await emailService.sendVerificationEmail(email, verifyToken);
+      const result = await emailService.sendVerificationEmail(email, verifyToken, request.headers.get('cf-connecting-ip'));
       
       if (result.success) {
+        await env.BLOG_SUBS.put(`email:${email}`, JSON.stringify(subscriberData), { expirationTtl: 86400 });
         return new Response(JSON.stringify({
           message: 'Please check your email to verify your subscription!',
           success: true
@@ -99,10 +98,9 @@ export async function onRequestPost({ request, env }) {
         throw new Error('Failed to send verification email');
       }
     } catch (emailError) {
-      console.error('Email sending failed:', emailError);
-      
-      // Clean up failed subscription
-      await env.BLOG_SUBS.delete(`email:${email}`);
+      if (emailError.status === 429) {
+        return Response.json({ error: 'Too many signups. Please try again in a minute.' }, { status: 429 });
+      }
       
       return new Response(JSON.stringify({
         error: 'Failed to send verification email. Please try again later.'
@@ -146,7 +144,7 @@ export async function onRequestGet({ request, env }) {
 </head>
 <body>
   <h1>Subscribe to Adam's Blog</h1>
-  <p>Get notified when I publish new posts about technology, creative coding, travel, and culture.</p>
+  <p>Get occasional updates about technology, creative coding, travel, and culture.</p>
   
   <form id="subscribe-form" action="/api/subscribe" method="post">
     <div class="form-group">

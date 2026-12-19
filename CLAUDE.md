@@ -48,36 +48,14 @@ Visit counters and optional subscription flows use HTMX:
 
 ## Email Subscription System
 
-The blog includes an HTMX-powered email subscription system with email verification:
+Forms submit to `/api/subscribe`. Pages calls the private `BLOG_MAIL` Worker through a service binding. The Worker sends via Cloudflare Email Sending from `newsletter@notify.beguelin.com`. Preview uses its own Worker and KV namespace. No portal data or mail credentials are shared.
 
-### Components
-- `functions/api/subscribe.js` - Handles email subscription and sends verification email
-- `functions/api/verify.js` - Handles email verification from verification links
-- `functions/api/unsubscribe.js` - Handles one-click unsubscribe via secure tokens
-- Uses `BLOG_SUBS` KV namespace for subscriber management
-- Email verification system with separate verification and unsubscribe tokens
-
-### KV Storage Structure
-- Key: `email:user@example.com`
-- Value: `{subscribed: boolean, verified: boolean, verifyToken: string, unsubscribeToken: string, subscribedAt: string, verifiedAt: string|null, unsubscribedAt: string|null}`
-
-### Flow
-1. User submits email → stored as unverified with verification token
-2. Verification email sent with link to `/api/verify?token=abc123&email=user@example.com`
-3. User clicks verification link → email marked as verified
-4. Only verified subscribers receive newsletter emails
-5. All emails include unsubscribe link with separate unsubscribe token
-
-### Integration
-- Subscription forms use HTMX for seamless UX
-- Forms can be embedded in any page/post template
-- Verification and unsubscribe links work without JavaScript
-- No additional verification needed for unsubscribe (one-click compliance)
-
-### Testing
-- Uses Vitest with mocked email services
-- Local development uses mock email sending
-- KV operations tested with in-memory mocks
+- After Cloudflare accepts a verification email, Pages stores a pending `email:<address>` record in `BLOG_SUBS` for 24 hours.
+- `/api/verify` consumes the token, saves a permanent verified record and sends a welcome email with a separate unsubscribe link.
+- `/api/unsubscribe` opts out. Signing up again requires a fresh verification.
+- Newsletter sends are manual through `/admin/newsletter` in production. Only verified, subscribed readers receive them.
+- Run `npm run test:run` for the in-memory signup flow. Missing delivery bindings fail closed.
+- Deploy Worker changes separately from Pages with `wrangler deploy -c workers/blog-mail/wrangler.toml --env preview` and `wrangler deploy -c workers/blog-mail/wrangler.toml --env=""`. Keep the preview origin aligned with the branch alias in the Worker config.
 
 ### Analytics
 

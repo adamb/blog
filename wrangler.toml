@@ -13,10 +13,19 @@ id = "1938ea1eb1184f289d783cbe40148911"
 binding = "BLOG_SUBS"
 id = "4ceaedf3e8244825bdd1d94fe3f76f8e"
 
+[[env.production.services]]
+binding = "BLOG_MAIL"
+service = "beguelin-blog-mail"
 
 [env.preview]
 # Preview must not use the production subscriber namespace.
-# Bind a separate one with: wrangler kv namespace create BLOG_SUBS --preview
+[[env.preview.kv_namespaces]]
+binding = "BLOG_SUBS"
+id = "7bd5367095514c8db90e8def96b95b5e"
+
+[[env.preview.services]]
+binding = "BLOG_MAIL"
+service = "beguelin-blog-mail-preview"
 
 [[env.preview.kv_namespaces]]
 binding = "VISIT_LOG"

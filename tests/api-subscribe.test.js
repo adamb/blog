@@ -48,7 +48,8 @@ describe('Subscribe API', () => {
       expect(data.message).toContain('check your email');
       expect(mockKV.put).toHaveBeenCalledWith(
         'email:test@example.com',
-        expect.stringContaining('"verified":false')
+        expect.stringContaining('"verified":false'),
+        { expirationTtl: 86400 }
       );
     });
 
@@ -150,7 +151,8 @@ describe('Subscribe API', () => {
       expect(data.success).toBe(true);
       expect(mockKV.put).toHaveBeenCalledWith(
         'email:test@example.com',
-        expect.stringContaining('"verified":false')
+        expect.stringContaining('"verified":false'),
+        { expirationTtl: 86400 }
       );
     });
 
@@ -169,21 +171,15 @@ describe('Subscribe API', () => {
       expect(mockKV.get).toHaveBeenCalledWith('email:test@example.com');
       expect(mockKV.put).toHaveBeenCalledWith(
         'email:test@example.com',
-        expect.any(String)
+        expect.any(String),
+        { expirationTtl: 86400 }
       );
     });
 
-    it('should clean up on email sending failure', async () => {
-      // Mock email service to fail
-      vi.doMock('../functions/lib/email-service.js', () => ({
-        EmailService: class MockEmailService {
-          async sendVerificationEmail() {
-            throw new Error('Email sending failed');
-          }
-        },
-        validateEmail: (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
-        generateToken: () => 'mock-token-64-chars'
-      }));
+    it('should leave stored records untouched on email sending failure', async () => {
+      const emailService = await import('../functions/lib/email-service.js');
+      const sendSpy = vi.spyOn(emailService.EmailService.prototype, 'sendVerificationEmail')
+        .mockRejectedValue(new Error('Email sending failed'));
 
       mockKV.get.mockResolvedValue(null);
       mockKV.put.mockResolvedValue();
@@ -200,7 +196,9 @@ describe('Subscribe API', () => {
 
       expect(response.status).toBe(500);
       expect(data.error).toContain('Failed to send verification email');
-      expect(mockKV.delete).toHaveBeenCalledWith('email:test@example.com');
+      expect(mockKV.delete).not.toHaveBeenCalled();
+      expect(mockKV.put).not.toHaveBeenCalled();
+      sendSpy.mockRestore();
     });
   });
 

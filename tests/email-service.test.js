@@ -1,126 +1,82 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { EmailService, generateToken, validateEmail } from '../functions/lib/email-service.js';
+import { getVerificationTemplate, getWelcomeTemplate, getNewsletterTemplate } from '../workers/blog-mail/templates.js';
+import worker from '../workers/blog-mail/index.js';
+import { onRequestPost as signup } from '../functions/api/subscribe.js';
+import { onRequestGet as verify } from '../functions/api/verify.js';
+import { onRequestGet as unsubscribe } from '../functions/api/unsubscribe.js';
 
-// Mock fetch globally
-global.fetch = vi.fn();
+function fixture() {
+  const records = new Map();
+  const send = vi.fn().mockResolvedValue({ messageId: 'accepted' });
+  const limit = vi.fn().mockResolvedValue({ success: true });
+  const mail = { EMAIL: { send }, SIGNUPS: { limit }, BLOG_ORIGIN: 'https://preview.example.com' };
+  const env = {
+    BLOG_MAIL: { fetch: (url, options) => worker.fetch(new Request(url, options), mail) },
+    BLOG_SUBS: { get: key => records.get(key), put: (key, value) => records.set(key, value) }
+  };
+  const post = () => signup({ env, request: new Request('https://preview.example.com/api/subscribe', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '192.0.2.1' },
+    body: JSON.stringify({ email: ' Reader+test@Example.com ' })
+  }) });
+  return { env, records, send, limit, post, mail };
+}
 
-describe('EmailService', () => {
-  let emailService;
-  let mockEnv;
-
-  beforeEach(() => {
-    mockEnv = {
-      PRODUCTION: false
-    };
-    emailService = new EmailService(mockEnv);
-    vi.clearAllMocks();
+describe('Cloudflare newsletter', () => {
+  it('requires confirmation, sends a welcome link and supports unsubscribe and resubscribe', async () => {
+    const { env, records, send, post } = fixture();
+    const record = () => JSON.parse(records.get('email:reader+test@example.com'));
+    expect((await post()).status).toBe(200);
+    expect(record().verified).toBe(false);
+    expect((await post()).status).toBe(429);
+    const confirmation = send.mock.calls[0][0];
+    expect(confirmation.to).toBe('reader+test@example.com');
+    expect(confirmation.from.email).toBe('newsletter@notify.beguelin.com');
+    const link = confirmation.text.match(/https:\/\/preview.example.com\/api\/verify\?\S+/)[0];
+    expect((await verify({ env, request: new Request(link) })).status).toBe(200);
+    expect(record().verified).toBe(true);
+    expect(record().verifyToken).toBeUndefined();
+    const remove = send.mock.calls[1][0].text.match(/https:\/\/preview.example.com\/api\/unsubscribe\?\S+/)[0];
+    await unsubscribe({ env, request: new Request(remove) });
+    expect(record().subscribed).toBe(false);
+    expect((await post()).status).toBe(200);
+    expect(record().verified).toBe(false);
+    expect(send).toHaveBeenCalledTimes(3);
   });
 
-  describe('sendVerificationEmail', () => {
-    it('should send verification email in development mode', async () => {
-      console.log = vi.fn();
-      
-      const result = await emailService.sendVerificationEmail('test@example.com', 'test-token');
-      
-      expect(result.success).toBe(true);
-      expect(result.messageId).toContain('mock-verification-');
-      expect(console.log).toHaveBeenCalledWith('Mock verification email:', expect.objectContaining({
-        to: 'test@example.com',
-        subject: 'Please verify your email subscription'
-      }));
-    });
-
-    it('should use SendGrid in production with API key', async () => {
-      mockEnv.PRODUCTION = true;
-      mockEnv.SENDGRID_API_KEY = 'test-api-key';
-      emailService = new EmailService(mockEnv);
-
-      fetch.mockResolvedValueOnce({
-        ok: true,
-        headers: {
-          get: vi.fn().mockReturnValue('mock-message-id')
-        }
-      });
-
-      const result = await emailService.sendVerificationEmail('test@example.com', 'test-token');
-
-      expect(result.success).toBe(true);
-      expect(result.messageId).toBe('mock-message-id');
-      expect(fetch).toHaveBeenCalledWith('https://api.sendgrid.com/v3/mail/send', expect.objectContaining({
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer test-api-key',
-          'Content-Type': 'application/json'
-        }
-      }));
-    });
-
-    it('should handle SendGrid errors', async () => {
-      mockEnv.PRODUCTION = true;
-      mockEnv.SENDGRID_API_KEY = 'test-api-key';
-      emailService = new EmailService(mockEnv);
-
-      fetch.mockResolvedValueOnce({
-        ok: false,
-        text: vi.fn().mockResolvedValue('SendGrid error message')
-      });
-
-      await expect(emailService.sendVerificationEmail('test@example.com', 'test-token'))
-        .rejects.toThrow('SendGrid error: SendGrid error message');
-    });
+  it('fails closed without a binding or provider acceptance', async () => {
+    const { env, send, post, records } = fixture();
+    send.mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('delivery failed'));
+    expect((await post()).status).toBe(500);
+    expect((await post()).status).toBe(500);
+    delete env.BLOG_MAIL;
+    expect((await post()).status).toBe(500);
+    expect(records.size).toBe(0);
   });
 
-  describe('sendWelcomeEmail', () => {
-    it('should send welcome email with unsubscribe token', async () => {
-      console.log = vi.fn();
-      
-      const result = await emailService.sendWelcomeEmail('test@example.com', 'unsubscribe-token');
-      
-      expect(result.success).toBe(true);
-      expect(console.log).toHaveBeenCalledWith('Mock welcome email:', expect.objectContaining({
-        to: 'test@example.com',
-        subject: 'Welcome to Adam\'s Blog!'
-      }));
-    });
+  it('limits signup mail by client IP', async () => {
+    const { limit, send, post } = fixture();
+    limit.mockResolvedValueOnce({ success: false });
+    expect((await post()).status).toBe(429);
+    expect(limit).toHaveBeenCalledWith({ key: '192.0.2.1' });
+    expect(send).not.toHaveBeenCalled();
   });
 
-  describe('sendNewsletterEmail', () => {
-    it('should send newsletter email with content and unsubscribe link', async () => {
-      console.log = vi.fn();
-      
-      const result = await emailService.sendNewsletterEmail(
-        'test@example.com', 
-        'Test Newsletter', 
-        '<p>Test content</p>', 
-        'unsubscribe-token'
-      );
-      
-      expect(result.success).toBe(true);
-      expect(console.log).toHaveBeenCalledWith('Mock newsletter email:', expect.objectContaining({
-        to: 'test@example.com',
-        subject: 'Test Newsletter'
-      }));
-    });
-  });
-
-  describe('getBaseUrl', () => {
-    it('should return localhost URL in development', () => {
-      expect(emailService.getBaseUrl()).toBe('http://localhost:8788');
-    });
-
-    it('should return production URL in production', () => {
-      mockEnv.PRODUCTION = true;
-      emailService = new EmailService(mockEnv);
-      expect(emailService.getBaseUrl()).toBe('https://adambeguelin.com');
-    });
+  it('only allows newsletter delivery from the production binding', async () => {
+    const { env, mail, send } = fixture();
+    const service = new EmailService(env);
+    const deliver = () => service.sendNewsletterEmail('reader@example.com', 'News', 'Hello', 'a'.repeat(64));
+    await expect(deliver()).rejects.toThrow();
+    mail.BLOG_ORIGIN = 'https://blog.beguelin.com';
+    await expect(deliver()).resolves.toEqual({ success: true, messageId: 'accepted' });
+    expect(send.mock.calls[0][0].text).toContain('https://blog.beguelin.com/api/unsubscribe?');
   });
 
   describe('email templates', () => {
     it('should generate verification template with correct structure', () => {
-      const template = emailService.getVerificationTemplate('test@example.com', 'http://example.com/verify');
+      const template = getVerificationTemplate('test@example.com', 'http://example.com/verify');
       
       expect(template.to).toBe('test@example.com');
-      expect(template.from).toBe('noreply@adambeguelin.com');
       expect(template.subject).toBe('Please verify your email subscription');
       expect(template.text).toContain('http://example.com/verify');
       expect(template.html).toContain('http://example.com/verify');
@@ -128,17 +84,16 @@ describe('EmailService', () => {
     });
 
     it('should generate welcome template with unsubscribe link', () => {
-      const template = emailService.getWelcomeTemplate('test@example.com', 'http://example.com/unsubscribe');
+      const template = getWelcomeTemplate('test@example.com', 'http://example.com/unsubscribe');
       
       expect(template.to).toBe('test@example.com');
-      expect(template.from).toBe('adam@adambeguelin.com');
       expect(template.subject).toBe('Welcome to Adam\'s Blog!');
       expect(template.text).toContain('http://example.com/unsubscribe');
       expect(template.html).toContain('http://example.com/unsubscribe');
     });
 
     it('should generate newsletter template with custom content', () => {
-      const template = emailService.getNewsletterTemplate(
+      const template = getNewsletterTemplate(
         'test@example.com', 
         'Custom Subject', 
         '<h2>Custom Content</h2>', 
@@ -146,7 +101,6 @@ describe('EmailService', () => {
       );
       
       expect(template.to).toBe('test@example.com');
-      expect(template.from).toBe('adam@adambeguelin.com');
       expect(template.subject).toBe('Custom Subject');
       expect(template.html).toContain('<h2>Custom Content</h2>');
       expect(template.html).toContain('http://example.com/unsubscribe');
