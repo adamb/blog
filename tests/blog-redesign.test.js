@@ -150,6 +150,7 @@ describe("Blog build, archive, search index & AI retirement", () => {
 
     const redirects = fs.readFileSync(path.join(tmpDir, "_redirects"), "utf8");
     expect(redirects).toContain("/feed.xml / 301");
+    expect(redirects).toContain("/pages/interview-chief-of-staff.md /interview-chief-of-staff 301");
     expect(redirects).toContain("/2026/11/seven-minute-cardio.html /2026/11/seven-minute-cardio/ 301");
 
     const headers = fs.readFileSync(path.join(tmpDir, "_headers"), "utf8");

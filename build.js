@@ -1183,6 +1183,7 @@ Sitemap: ${SITE_URL}/sitemap.xml
   const redirectLines = [
     "/feed.xml / 301",
     "/rss.xml / 301",
+    "/pages/interview-chief-of-staff.md /interview-chief-of-staff 301",
     ...postDataList
       .filter((p) => !p.draft)
       .map((p) => `${p.urlPath.replace(/\/$/, "")}.html ${p.urlPath} 301`),
