@@ -2497,7 +2497,7 @@ mark {
     gap: 0.5rem;
   }
 
-  .site-brand {
+  .header-inner .site-brand {
     order: 1;
     font-size: 1.1rem;
   }
@@ -2669,3 +2669,51 @@ mark {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Newsletter links open a single, focused page. */
+.subscription-page {
+  isolation: isolate;
+  padding: 2rem 1rem;
+}
+
+.subscription-card {
+  width: min(100%, 36rem);
+  margin: auto;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  background: linear-gradient(135deg, var(--bg-surface-2), var(--bg-surface) 60%);
+  border: 1px solid var(--border-med);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.subscription-card header,
+.subscription-card footer {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.subscription-card header {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 1.25rem;
+  margin-bottom: 2rem;
+}
+
+.subscription-card h1 {
+  margin: 0.5rem 0 1rem;
+  color: var(--text-strong);
+  font: 700 clamp(1.65rem, 5vw, 2.3rem)/1.15 var(--font-display);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.subscription-card p { margin-bottom: 1.5rem; }
+.subscription-card label { display: block; margin-bottom: 0.4rem; }
+.subscription-card footer {
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  font: 500 0.82rem var(--font-mono);
+}
+.subscription-card :is(p, footer) a { color: var(--cyan-link); text-underline-offset: 0.2em; }

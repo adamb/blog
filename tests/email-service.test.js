@@ -73,6 +73,20 @@ describe('Cloudflare newsletter', () => {
   });
 
   describe('email templates', () => {
+    it('shares the blog branding and preserves encoded links without scripts', () => {
+      const url = 'https://blog.beguelin.com/api/verify?token=123&email=a%2Bb%40example.com';
+      for (const message of [
+        getVerificationTemplate('a+b@example.com', url),
+        getWelcomeTemplate('a+b@example.com', url),
+        getNewsletterTemplate('a+b@example.com', 'Test <subject>', 'Notes', url)
+      ]) {
+        expect(message.html).toContain('LAB NOTES / NEWSLETTER');
+        expect(message.html).toContain('href="' + url.replace('&', '&amp;') + '"');
+        expect(message.html).not.toMatch(/<script|<subject>/i);
+        expect(message.text).toContain(url);
+      }
+    });
+
     it('should generate verification template with correct structure', () => {
       const template = getVerificationTemplate('test@example.com', 'http://example.com/verify');
       

@@ -1,3 +1,4 @@
+import { subscriptionPage } from '../lib/subscription-page.js';
 import { EmailService, generateToken, validateEmail } from '../lib/email-service.js';
 
 export async function onRequestPost({ request, env }) {
@@ -121,70 +122,8 @@ export async function onRequestPost({ request, env }) {
   }
 }
 
-// Handle GET requests for the subscription form
-export async function onRequestGet({ request, env }) {
-  // Return a simple subscription form for non-HTMX requests
-  return new Response(`
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Subscribe to Adam's Blog</title>
-  <style>
-    body { font-family: Arial, sans-serif; max-width: 600px; margin: 50px auto; padding: 20px; }
-    .form-group { margin: 20px 0; }
-    input[type="email"] { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
-    button { background: #3498db; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; }
-    button:hover { background: #2980b9; }
-    .message { padding: 10px; margin: 10px 0; border-radius: 4px; }
-    .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
-    .error { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
-  </style>
-</head>
-<body>
-  <h1>Subscribe to Adam's Blog</h1>
-  <p>Get occasional updates about technology, creative coding, travel, and culture.</p>
-  
-  <form id="subscribe-form" action="/api/subscribe" method="post">
-    <div class="form-group">
-      <label for="email">Email Address:</label>
-      <input type="email" id="email" name="email" required placeholder="your@email.com">
-    </div>
-    <button type="submit">Subscribe</button>
-  </form>
-  
-  <div id="message"></div>
-  
-  <script>
-    document.getElementById('subscribe-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const email = document.getElementById('email').value;
-      const messageDiv = document.getElementById('message');
-      
-      try {
-        const response = await fetch('/api/subscribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email })
-        });
-        
-        const data = await response.json();
-        
-        if (data.success || data.alreadySubscribed) {
-          messageDiv.innerHTML = '<div class="message success">' + data.message + '</div>';
-          document.getElementById('email').value = '';
-        } else {
-          messageDiv.innerHTML = '<div class="message error">' + (data.error || 'An error occurred') + '</div>';
-        }
-      } catch (error) {
-        messageDiv.innerHTML = '<div class="message error">Network error. Please try again.</div>';
-      }
-    });
-  </script>
-</body>
-</html>
-  `, {
-    headers: { 'Content-Type': 'text/html' }
-  });
+export function onRequestGet() {
+  return subscriptionPage("Subscribe to Adam's Blog",
+    "Get occasional notes from Puerto Rico on what I’m building, reading, and learning. I’ll send you a link to confirm your address.",
+    'signup');
 }
