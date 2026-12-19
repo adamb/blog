@@ -1336,6 +1336,12 @@ mark {
 }
 
 /* ---------- Reduced motion ---------- */
+@media (max-width: 370px) {
+  .header-row { padding-inline: 0.5rem; gap: 0.25rem; }
+  .site-nav { gap: 0; }
+  .site-nav a { padding: 0.8rem 0.3rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
