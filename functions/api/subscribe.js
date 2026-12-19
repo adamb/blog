@@ -24,6 +24,8 @@ export async function onRequestPost({ request, env }) {
       });
     }
 
+    email = String(email).trim();
+
     if (!validateEmail(email)) {
       return new Response(JSON.stringify({ 
         error: 'Please enter a valid email address' 

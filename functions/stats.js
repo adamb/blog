@@ -46,7 +46,7 @@ export async function onRequestGet({ env }) {
       // Use efficient v2 schema with all pre-computed counters
       console.log('Using v2 schema with cached counters');
       
-      // Fetch each counter namespace by prefix (avoid scanning ip:*, ai_transform_*, ratelimit:*)
+      // Fetch each counter namespace by prefix (avoid scanning ip:* and leftover cache keys)
       const [pathKeys, countryKeys, dayKeys, visitKeys] = await Promise.all([
         listAllKvKeys(env.VISIT_LOG, { prefix: 'path:' }),
         listAllKvKeys(env.VISIT_LOG, { prefix: 'country:' }),

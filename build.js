@@ -9,7 +9,6 @@ const inputDir = "posts_src";
 const pagesDir = "pages";
 const outputDir = "dist";
 const templatePath = "index_template.html";
-const indexOut = "index.html";
 const SITE_URL = "https://blog.beguelin.com";
 const DEFAULT_OG_IMAGE = `${SITE_URL}/assets/blogico.png`;
 const SITE_NAME = "Adam's Blog";
@@ -24,6 +23,10 @@ function escapeHtmlAttr(value) {
     .replace(/>/g, "&gt;");
 }
 
+function escapeHtml(value) {
+  return escapeHtmlAttr(value);
+}
+
 function absoluteUrl(pathOrUrl) {
   if (!pathOrUrl) return SITE_URL + "/";
   if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
@@ -31,18 +34,21 @@ function absoluteUrl(pathOrUrl) {
   return `${SITE_URL}/${pathOrUrl}`;
 }
 
-function makeDescription(markdown, maxLength = 160) {
-  let text = markdown
-    .replace(/^#.*$/gm, "")
-    .replace(/!\[[^\]]*\]\([^)]+\)/g, "")
-    .replace(/\*\*(.*?)\*\*/g, "$1")
-    .replace(/\*(.*?)\*/g, "$1")
+function markdownToPlain(markdown) {
+  return String(markdown || "")
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, " ")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/```[\s\S]*?```/g, "")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/^\s*[-*+]\s+/gm, "")
-    .replace(/^\s*\d+\.\s+/gm, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[#>*_`~]/g, " ")
     .replace(/\s+/g, " ")
+    .trim();
+}
+
+function makeDescription(markdown, maxLength = 160) {
+  let text = markdownToPlain(markdown)
+    .replace(/^#.*$/gm, "")
     .trim();
   if (text.length <= maxLength) return text || DEFAULT_DESCRIPTION;
   const sliced = text.slice(0, maxLength - 1);
@@ -51,8 +57,18 @@ function makeDescription(markdown, maxLength = 160) {
 }
 
 function extractFirstImage(content) {
-  const imageMatch = content.match(/!\[([^\]]*)\]\(([^)]+)\)/);
-  return imageMatch ? imageMatch[2] : null;
+  const imageMatch = content.match(/!\[[^\]]*\]\(([^)]+)\)/);
+  return imageMatch ? imageMatch[1] : null;
+}
+
+function formatDisplayDate(dateStr) {
+  const [year, month, day] = String(dateStr).split("-").map(Number);
+  if (!year || !month || !day) return dateStr;
+  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
 }
 
 function buildSeoHead({ title, description, canonicalPath, imagePath, type = "article" }) {
@@ -76,68 +92,61 @@ function buildSeoHead({ title, description, canonicalPath, imagePath, type = "ar
 `.trim();
 }
 
-function applyPageShell(template, { title, description, canonicalPath, imagePath, type, mainContent, navLinks = "" }) {
+function applyPageShell(template, { title, description, canonicalPath, imagePath, type, mainContent, navLinks = "", extraHead = "" }) {
   let html = template;
   html = html.replace("<!-- PAGE_TITLE -->", escapeHtmlAttr(title));
   html = html.replace("<!-- SEO_HEAD -->", buildSeoHead({ title, description, canonicalPath, imagePath, type }));
   html = html.replace("<!-- NAV_LINKS -->", navLinks);
   html = html.replace("<!-- MAIN_CONTENT -->", mainContent);
+  html = html.replace("<!-- EXTRA_HEAD -->", extraHead);
   html = html.replace("<!-- YEAR -->", String(new Date().getFullYear()));
   html = html.replace("<!-- GIT_INFO -->", `${gitInfo.branch}@${gitInfo.hash}`);
   return html;
 }
 
+const buildDrafts = process.argv.includes("--buildDrafts") || process.argv.includes("-D");
 
-// Check for build drafts flag
-const buildDrafts = process.argv.includes('--buildDrafts') || process.argv.includes('-D');
-
-// Get git information
 function getGitInfo() {
   try {
-    const branch = execSync('git rev-parse --abbrev-ref HEAD', { encoding: 'utf8' }).trim();
-    const hash = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
+    const branch = execSync("git rev-parse --abbrev-ref HEAD", { encoding: "utf8" }).trim();
+    const hash = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
     return { branch, hash };
   } catch (error) {
-    console.warn('Could not get git info:', error.message);
-    return { branch: 'unknown', hash: 'unknown' };
+    console.warn("Could not get git info:", error.message);
+    return { branch: "unknown", hash: "unknown" };
   }
 }
 
 const gitInfo = getGitInfo();
-console.log(`Building blog${buildDrafts ? ' (including drafts)' : ''} from ${gitInfo.branch}@${gitInfo.hash}...`);
+console.log(`Building blog${buildDrafts ? " (including drafts)" : ""} from ${gitInfo.branch}@${gitInfo.hash}...`);
 
-// Function to parse frontmatter
 function parseFrontmatter(content) {
   const frontmatterRegex = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/;
   const match = content.match(frontmatterRegex);
-  
+
   if (!match) {
     return { frontmatter: {}, content };
   }
-  
+
   const frontmatterText = match[1];
   const markdownContent = match[2];
-  
-  // Simple YAML parser for our needs
   const frontmatter = {};
-  frontmatterText.split('\n').forEach(line => {
-    const colonIndex = line.indexOf(':');
+  frontmatterText.split("\n").forEach((line) => {
+    const colonIndex = line.indexOf(":");
     if (colonIndex > 0) {
       const key = line.substring(0, colonIndex).trim();
-      const value = line.substring(colonIndex + 1).trim().replace(/^["']|["']$/g, '');
+      const value = line.substring(colonIndex + 1).trim().replace(/^["']|["']$/g, "");
       frontmatter[key] = value;
     }
   });
-  
+
   return { frontmatter, content: markdownContent };
 }
 
-// Ensure output folder exists
 if (!fs.existsSync(outputDir)) {
   fs.mkdirSync(outputDir, { recursive: true });
 }
 
-// 1. Read all markdown files and collect initial post data
 const postDataList = fs
   .readdirSync(inputDir)
   .filter((f) => path.extname(f) === ".md")
@@ -145,44 +154,39 @@ const postDataList = fs
     const filePath = path.join(inputDir, file);
     const mdContent = fs.readFileSync(filePath, "utf8");
     const { frontmatter, content } = parseFrontmatter(mdContent);
-    
-    // Get file creation time for secondary sorting
+
     const fileStats = fs.statSync(filePath);
     const fileCreationTime = fileStats.birthtime;
-    
-    // Use frontmatter data or fallbacks
+
     const slug = frontmatter.slug || path.basename(file, ".md");
     const title = frontmatter.title || slug;
     const date = frontmatter.date || "2025-01-01";
-    const draft = frontmatter.draft === 'true' || frontmatter.draft === true;
-    const unlisted = frontmatter.unlisted === 'true' || frontmatter.unlisted === true;
-    
-    // Parse date to create directory structure
+    const draft = frontmatter.draft === "true" || frontmatter.draft === true;
+    const unlisted = frontmatter.unlisted === "true" || frontmatter.unlisted === true;
+
     const dateObj = new Date(date);
     const year = dateObj.getFullYear();
-    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
-    
-    // Create the URL path and file path
+    const month = String(dateObj.getMonth() + 1).padStart(2, "0");
+
     const urlPath = `/${year}/${month}/${slug}/`;
     const dirPath = path.join(outputDir, String(year), month, slug);
-    const outputFilePath = path.join(dirPath, 'index.html');
-    
-    return { 
-      slug, 
-      title, 
-      date, 
+    const outputFilePath = path.join(dirPath, "index.html");
+
+    return {
+      slug,
+      title,
+      date,
       draft,
       unlisted,
-      mdContent: content, 
+      mdContent: content,
       urlPath,
       dirPath,
       filePath: outputFilePath,
       dateObj,
-      fileCreationTime
+      fileCreationTime,
     };
   })
-  .filter(post => {
-    // Filter out drafts unless buildDrafts flag is set
+  .filter((post) => {
     if (post.draft && !buildDrafts) {
       console.log(`Skipping draft: ${post.title}`);
       return false;
@@ -190,192 +194,81 @@ const postDataList = fs
     return true;
   })
   .sort((a, b) => {
-    // Primary sort: by frontmatter date (newest first)
     const dateDiff = b.dateObj - a.dateObj;
     if (dateDiff !== 0) {
       return dateDiff;
     }
-    // Secondary sort: by file creation time for same dates (newer files first)
     return b.fileCreationTime - a.fileCreationTime;
   });
 
-// 2. Build the nav HTML from the postDataList (now empty since we show snippets on index)
 const navLinks = "";
-
-// More-posts block: prev/next by date plus up to 3 same-year posts
 const listedPosts = postDataList.filter((p) => !p.unlisted && !p.draft);
+const subscriptionForm = fs.existsSync("components/subscription-form.html")
+  ? fs.readFileSync("components/subscription-form.html", "utf8")
+  : "";
+
+function generateSnippet(content, maxLength = 220) {
+  const withoutTitle = String(content || "").replace(/^#.*$/gm, "");
+  const snippet = markdownToPlain(withoutTitle);
+  if (snippet.length <= maxLength) return snippet;
+  const sliced = snippet.slice(0, maxLength);
+  const lastSpace = sliced.lastIndexOf(" ");
+  return (lastSpace > 80 ? sliced.slice(0, lastSpace) : sliced).trim() + "…";
+}
+
+function searchFormMarkup(idPrefix = "home") {
+  return `<form class="search-form" role="search" action="/search" method="get">
+    <label for="${idPrefix}-search-input">Search posts</label>
+    <input id="${idPrefix}-search-input" name="q" type="search" placeholder="Search titles and full post text" autocomplete="off" />
+    <button type="submit">Search</button>
+  </form>`;
+}
+
 function buildMorePosts(post) {
   const i = listedPosts.indexOf(post);
   const items = [];
   const seen = new Set([post]);
-  const add = (p, label) => { if (p && !seen.has(p)) { seen.add(p); items.push(`<li>${label}<a href="${p.urlPath}">${escapeHtmlAttr(p.title)}</a></li>`); } };
-  if (i >= 0) { add(listedPosts[i + 1], "← Previous: "); add(listedPosts[i - 1], "Next: "); }
+  const add = (p, label) => {
+    if (p && !seen.has(p)) {
+      seen.add(p);
+      items.push(`<li>${label}<a href="${p.urlPath}">${escapeHtml(p.title)}</a></li>`);
+    }
+  };
+  if (i >= 0) {
+    add(listedPosts[i + 1], "← Previous: ");
+    add(listedPosts[i - 1], "Next: ");
+  }
   const y = post.dateObj.getFullYear();
   listedPosts.filter((p) => p.dateObj.getFullYear() === y && !seen.has(p)).slice(0, 3).forEach((p) => add(p, ""));
   if (!items.length) return "";
-  return `<nav class="more-posts"><h3>More posts</h3><ul>${items.join("")}</ul></nav>`;
+  return `<nav class="more-posts" aria-label="More posts"><h2>More posts</h2><ul>${items.join("")}</ul></nav>`;
 }
 
-// 3. Generate individual full HTML pages for each post
 const baseTemplateContent = fs.readFileSync(templatePath, "utf8");
 
 postDataList.forEach((post) => {
-  // Add date and visit counter after first header
   let contentWithDate = post.mdContent;
   const firstHeaderMatch = contentWithDate.match(/^(# .+)$/m);
   if (firstHeaderMatch) {
-    const dateFormatted = new Date(post.date).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    });
+    const dateFormatted = formatDisplayDate(post.date);
     const encodedPath = encodeURIComponent(post.urlPath);
     const visitCounter = `<span class="visit-counter" hx-get="/visits?path=${encodedPath}" hx-trigger="load" hx-swap="innerHTML">
-      <span class="visit-count">👁️ Loading...</span>
+      <span class="visit-count">Loading visits…</span>
     </span>`;
-    const draftIndicator = post.draft ? ' • <span class="draft-badge">DRAFT</span>' : '';
+    const draftIndicator = post.draft ? ' • <span class="draft-badge">DRAFT</span>' : "";
     contentWithDate = contentWithDate.replace(
       firstHeaderMatch[0],
       `${firstHeaderMatch[0]}\n*${dateFormatted} • ${visitCounter}${draftIndicator}*`
     );
   }
-  
+
   const htmlBody = md.render(contentWithDate);
-  
-  // Create tone transformation buttons
-  // Remove script tags from HTML for tone transformation storage
-  const htmlBodyForTone = htmlBody.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-  
-  const toneButtons = `
-    <div class="tone-controls">
-      <h3>🎭 Transform This Post</h3>
-      <div class="tone-buttons">
-        <button onclick="transformPost('sarcastic')" class="tone-btn">
-          😏 Sarcastic
-        </button>
-        <button onclick="transformPost('techbro')" class="tone-btn">
-          🚀 Tech Bro
-        </button>
-        <button onclick="transformPost('ubersnarky')" class="tone-btn">
-          😤 Uber Snarky
-        </button>
-        <button onclick="restoreOriginal()" class="tone-btn restore-btn">
-          🔄 Original
-        </button>
-      </div>
-      <div id="loading-indicator" class="loading-indicator" style="display: none;">
-        <span class="loading-text">🤖 AI is thinking... probably judging your writing style...</span>
-      </div>
-    </div>
-    
-    <script>
-      // Store only the text content for AI transformation (no scripts)
-      const originalMarkdownForAI = ${JSON.stringify(post.mdContent.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')).replace(/</g, '\\u003c')};
-      
-      function restoreOriginal() {
-        // Simply reload the page to restore original content
-        window.location.reload();
-      }
-      
-      async function transformPost(tone) {
-        console.log('transformPost called with tone:', tone);
-        
-        // Show loading indicator
-        const loadingIndicator = document.getElementById('loading-indicator');
-        console.log('Loading indicator element:', loadingIndicator);
-        if (loadingIndicator) {
-          loadingIndicator.style.display = 'block';
-        }
-        
-        try {
-          const response = await fetch('/transform', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-              tone: tone,
-              content: originalMarkdownForAI
-            })
-          });
-          
-          if (response.ok) {
-            const data = await response.json();
-            if (data.transformedContent) {
-              // Convert markdown to HTML for transformed content
-              // Escape HTML first so model output cannot inject markup
-              let transformedHtml = String(data.transformedContent)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-
-              // Convert headers (order matters - do h3 first)
-              transformedHtml = transformedHtml.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-              transformedHtml = transformedHtml.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-              transformedHtml = transformedHtml.replace(/^# (.+)$/gm, '<h1>$1</h1>');
-              
-              // Convert bold and italic
-              transformedHtml = transformedHtml.replace(/\\*\\*([^*]+)\\*\\*/g, '<strong>$1</strong>');
-              transformedHtml = transformedHtml.replace(/\\*([^*]+)\\*/g, '<em>$1</em>');
-              
-              // Convert links
-              // Only allow http(s) and root-relative URLs; anything else renders as plain text
-              transformedHtml = transformedHtml.replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g, function(match, text, url) {
-                if (/^(https?:\\/\\/|\\/(?!\\/))/i.test(url)) {
-                  return '<a href="' + url + '" rel="noopener noreferrer">' + text + '</a>';
-                }
-                return text;
-              });
-              
-              // Convert simple line breaks and paragraphs
-              transformedHtml = transformedHtml.replace(/\\n\\n/g, '</p><p>');
-              transformedHtml = transformedHtml.replace(/\\n/g, '<br>');
-              transformedHtml = '<p>' + transformedHtml + '</p>';
-              
-              // Clean up empty paragraphs
-              transformedHtml = transformedHtml.replace(/<p><\\/p>/g, '');
-              transformedHtml = transformedHtml.replace(/<p>(<h[1-6]>)/g, '$1');
-              transformedHtml = transformedHtml.replace(/(<\\/h[1-6]>)<\\/p>/g, '$1');
-              
-              document.getElementById('post-content').innerHTML = 
-                '<div class="transformed-content"><em>🎭 ' + tone.charAt(0).toUpperCase() + tone.slice(1) + ' version:</em><br><br>' + 
-                transformedHtml + '</div>';
-            }
-          } else {
-            document.getElementById('post-content').innerHTML = 
-              '<div class="transformed-content"><em>❌ Failed to transform content. Try again!</em></div>';
-          }
-        } catch (error) {
-          console.error('Transformation error:', error);
-          const postContent = document.getElementById('post-content');
-          if (postContent) {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'transformed-content';
-            const em = document.createElement('em');
-            em.textContent = '❌ Network error: ' + (error && error.message ? error.message : 'unknown error');
-            wrapper.appendChild(em);
-            postContent.replaceChildren(wrapper);
-          }
-        }
-        
-        // Hide loading indicator
-        document.getElementById('loading-indicator').style.display = 'none';
-      }
-    </script>
-  `;
-
-  // Subscription form temporarily disabled
-  const subscriptionForm = '';
-
-  const articleContent = `<article>
+  const articleContent = `<article class="post-body">
     <div id="post-content">${htmlBody}</div>
-    ${toneButtons}
-    ${subscriptionForm}
-    ${buildMorePosts(post)}
-    <div class="back-link"><a href="/">← Back to Home</a></div>
-  </article>`;
+  </article>
+  ${buildMorePosts(post)}
+  ${subscriptionForm}
+  <div class="back-link"><a href="/">← Back to Home</a> · <a href="/archive">Archive</a></div>`;
 
   const postTitle = `${post.title} - ${SITE_NAME}`;
   const postDescription = makeDescription(post.mdContent);
@@ -390,35 +283,30 @@ postDataList.forEach((post) => {
     navLinks,
   });
 
-  // Ensure the directory exists
   fs.mkdirSync(post.dirPath, { recursive: true });
-  
-  // Write the file
   fs.writeFileSync(post.filePath, postPageHtml);
   console.log(`Built ${post.urlPath}index.html`);
 });
 
 console.log(`Built ${postDataList.length} post page(s).`);
 
-// 4. Generate static pages (like about)
 if (fs.existsSync(pagesDir)) {
-  const pageFiles = fs.readdirSync(pagesDir)
-    .filter(f => path.extname(f) === ".md");
-  
-  pageFiles.forEach(file => {
+  const pageFiles = fs.readdirSync(pagesDir).filter((f) => path.extname(f) === ".md");
+
+  pageFiles.forEach((file) => {
     const pagePath = path.join(pagesDir, file);
     const mdContent = fs.readFileSync(pagePath, "utf8");
     const { frontmatter, content } = parseFrontmatter(mdContent);
-    
+
     const slug = frontmatter.slug || path.basename(file, ".md");
     const title = frontmatter.title || slug;
-    
     const htmlBody = md.render(content);
-    
-    const articleContent = `<article>
+
+    const articleContent = `<article class="post-body">
       <div id="post-content">${htmlBody}</div>
-      <div class="back-link"><a href="/">← Back to Home</a></div>
-    </article>`;
+    </article>
+    ${subscriptionForm}
+    <div class="back-link"><a href="/">← Back to Home</a></div>`;
 
     const pageTitle = `${title} - ${SITE_NAME}`;
     const pageDescription = makeDescription(content);
@@ -439,83 +327,80 @@ if (fs.existsSync(pagesDir)) {
   });
 }
 
-// 5. Copy static assets to dist
-const assetsDir = path.join(outputDir, 'assets');
+const assetsDir = path.join(outputDir, "assets");
 if (!fs.existsSync(assetsDir)) {
   fs.mkdirSync(assetsDir, { recursive: true });
 }
 
-// Copy assets
-const sourceAssetsDir = 'assets';
+const sourceAssetsDir = "assets";
 if (fs.existsSync(sourceAssetsDir)) {
-  const assetFiles = fs.readdirSync(sourceAssetsDir)
-    .filter(file => !file.startsWith('.')) // Skip hidden files/directories
-    .filter(file => {
-      const stat = fs.statSync(path.join(sourceAssetsDir, file));
-      return stat.isFile(); // Only copy regular files
-    });
-  
-  assetFiles.forEach(file => {
-    fs.copyFileSync(
-      path.join(sourceAssetsDir, file),
-      path.join(assetsDir, file)
-    );
+  const assetFiles = fs
+    .readdirSync(sourceAssetsDir)
+    .filter((file) => !file.startsWith("."))
+    .filter((file) => fs.statSync(path.join(sourceAssetsDir, file)).isFile());
+
+  assetFiles.forEach((file) => {
+    fs.copyFileSync(path.join(sourceAssetsDir, file), path.join(assetsDir, file));
   });
   console.log(`Copied ${assetFiles.length} asset files to dist/assets/`);
 }
 
-// 6. Generate index page with post snippets
-function generateSnippet(content, maxLength = 300) {
-  // Remove markdown formatting for snippet
-  let snippet = content
-    .replace(/^#.*$/gm, '') // Remove headers
-    .replace(/\[!\[[^\]]*\]\([^)]+\)\]\([^)]+\)/g, '') // Remove linked images
-    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '') // Remove images
-    .replace(/\[\]\([^)]+\)/g, '') // Remove leftover empty markdown links
-    .replace(/\*\*(.*?)\*\*/g, '$1') // Remove bold
-    .replace(/\*(.*?)\*/g, '$1') // Remove italic
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // Remove links, keep text
-    .replace(/```[\s\S]*?```/g, '') // Remove code blocks
-    .replace(/^\s*[-*+]\s+/gm, '') // Remove list markers
-    .replace(/^\s*\d+\.\s+/gm, '') // Remove numbered list markers
-    .replace(/\n\s*\n/g, '\n') // Remove extra newlines
-    .trim();
-  
-  // Get first paragraph or truncate
-  const firstParagraph = snippet.split('\n')[0];
-  if (firstParagraph.length > maxLength) {
-    return firstParagraph.substring(0, maxLength).trim() + '...';
-  }
-  return firstParagraph;
-}
+fs.copyFileSync("lib/search.js", path.join(assetsDir, "search-lib.js"));
 
-const postSnippets = postDataList
-  .filter(post => !post.unlisted)
-  .map(post => {
-  const dateFormatted = new Date(post.date).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long', 
-    day: 'numeric'
-  });
-  
+function postCard(post, { featured = false } = {}) {
+  const dateFormatted = formatDisplayDate(post.date);
   const snippet = generateSnippet(post.mdContent);
   const firstImage = extractFirstImage(post.mdContent);
-  const draftIndicator = post.draft ? ' <span class="draft-badge">DRAFT</span>' : '';
-  
-  const imageSection = firstImage ? `<div class="post-image"><a href="${post.urlPath}"><img src="${firstImage}" alt="${post.title}"></a></div>` : '';
-  
-  return `
-    <article class="post-snippet${post.draft ? ' draft-post' : ''}">
-      <h2><a href="${post.urlPath}">${post.title}${draftIndicator}</a></h2>
-      <div class="post-date">${dateFormatted}</div>
-      ${imageSection}
-      <div class="post-excerpt">${snippet}</div>
-      <div class="read-more">
-        <a href="${post.urlPath}">Read more →</a>
+  const draftIndicator = post.draft ? ' <span class="draft-badge">DRAFT</span>' : "";
+  const image = firstImage
+    ? `<div class="${featured ? "featured-media" : "post-card-media"}"><a href="${post.urlPath}"><img src="${escapeHtmlAttr(firstImage)}" alt="${escapeHtmlAttr(post.title)}"></a></div>`
+    : "";
+
+  if (featured) {
+    return `<article class="featured panel">
+      <div class="featured-copy">
+        <p class="panel-kicker">Latest transmission</p>
+        <h2><a href="${post.urlPath}">${escapeHtml(post.title)}${draftIndicator}</a></h2>
+        <p class="post-meta">${dateFormatted}</p>
+        <p>${escapeHtml(snippet)}</p>
+        <p><a class="chip" href="${post.urlPath}">Read the post</a></p>
       </div>
-    </article>
-  `;
-}).join('\n');
+      ${image}
+    </article>`;
+  }
+
+  return `<article class="post-card panel${firstImage ? "" : " no-image"}">
+    ${image}
+    <div class="post-card-body">
+      <p class="post-meta">${dateFormatted}</p>
+      <h2><a href="${post.urlPath}">${escapeHtml(post.title)}${draftIndicator}</a></h2>
+      <p>${escapeHtml(snippet)}</p>
+    </div>
+  </article>`;
+}
+
+const homePosts = postDataList.filter((post) => !post.unlisted);
+const featuredPost = homePosts[0];
+const recentPosts = homePosts.slice(1, 9);
+const homeContent = `
+  <section class="hero">
+    <p class="hero-kicker">A night-shift notebook from the island</p>
+    <h1>Field notes, machines, and small adventures.</h1>
+    <p class="lede">Tech, travel, Home Assistant, and whatever else is humming on the workbench. Search the full text, or browse the archive by year.</p>
+    ${searchFormMarkup("home")}
+  </section>
+  <div class="home-layout">
+    ${featuredPost ? postCard(featuredPost, { featured: true }) : "<p>No posts yet.</p>"}
+    <div class="section-head">
+      <h2>Recent posts</h2>
+      <a class="chip" href="/archive">Open the archive</a>
+    </div>
+    <div class="post-grid">
+      ${recentPosts.map((post) => postCard(post)).join("\n")}
+    </div>
+    ${subscriptionForm}
+  </div>
+`;
 
 const indexHtml = applyPageShell(baseTemplateContent, {
   title: SITE_NAME,
@@ -523,58 +408,134 @@ const indexHtml = applyPageShell(baseTemplateContent, {
   canonicalPath: "/",
   imagePath: DEFAULT_OG_IMAGE,
   type: "website",
-  mainContent: `<div id="post-list">${postSnippets}</div>`,
+  mainContent: homeContent,
   navLinks,
 });
-fs.writeFileSync(path.join(outputDir, 'index.html'), indexHtml);
-
+fs.writeFileSync(path.join(outputDir, "index.html"), indexHtml);
 console.log("Rebuilt index.html with updated nav and default content.");
 
-// 7. robots.txt + sitemap.xml
+const searchIndex = {
+  generatedAt: new Date().toISOString(),
+  posts: listedPosts.map((post) => ({
+    title: post.title,
+    url: post.urlPath,
+    date: post.date,
+    excerpt: generateSnippet(post.mdContent, 180),
+    text: markdownToPlain(post.mdContent),
+  })),
+};
+fs.writeFileSync(path.join(outputDir, "search-index.json"), JSON.stringify(searchIndex));
+
+const searchHtml = applyPageShell(baseTemplateContent, {
+  title: `Search - ${SITE_NAME}`,
+  description: "Search the full text of published posts on Adam's Blog.",
+  canonicalPath: "/search",
+  imagePath: DEFAULT_OG_IMAGE,
+  type: "website",
+  extraHead: `<script type="module" src="/assets/search.js"></script>`,
+  mainContent: `<section class="search-panel">
+    <p class="panel-kicker">Full-text lookup</p>
+    <h1 class="page-title">Search</h1>
+    <p class="lede">Find posts by title or by words buried in the article. Drafts and unlisted notes stay out of the index.</p>
+    <form class="search-form" id="search-form" role="search" action="/search" method="get" data-index="/search-index.json">
+      <label for="search-input">Search posts</label>
+      <input id="search-input" name="q" type="search" placeholder="Try “Thread”, “Paris”, or “gas station”" autocomplete="off" />
+      <button type="submit">Search</button>
+    </form>
+    <p id="search-status" class="search-status" aria-live="polite">Loading the search index…</p>
+    <ol id="search-results" class="search-results"></ol>
+    <noscript>
+      <p>Search needs JavaScript. You can still <a href="/archive">browse the archive</a>.</p>
+    </noscript>
+  </section>`,
+});
+fs.writeFileSync(path.join(outputDir, "search.html"), searchHtml);
+
+const postsByYear = new Map();
+listedPosts.forEach((post) => {
+  const year = String(post.date).slice(0, 4);
+  if (!postsByYear.has(year)) postsByYear.set(year, []);
+  postsByYear.get(year).push(post);
+});
+const years = [...postsByYear.keys()];
+const archiveHtml = applyPageShell(baseTemplateContent, {
+  title: `Archive - ${SITE_NAME}`,
+  description: "Browse every listed published post on Adam's Blog, grouped by year.",
+  canonicalPath: "/archive",
+  imagePath: DEFAULT_OG_IMAGE,
+  type: "website",
+  mainContent: `<section class="archive-panel">
+    <p class="panel-kicker">${listedPosts.length} published posts</p>
+    <h1 class="page-title">Archive</h1>
+    <p class="lede">Every listed post, newest first. Drafts and unlisted pages are left off this shelf. Prefer hunting by phrase? <a href="/search">Search the full text</a>.</p>
+    <nav class="year-jump" aria-label="Years">${years.map((year) => `<a class="chip" href="#year-${year}">${year}</a>`).join("")}</nav>
+    ${years
+      .map((year) => {
+        const items = postsByYear
+          .get(year)
+          .map(
+            (post) => `<li>
+              <a href="${post.urlPath}">
+                <span class="archive-date">${escapeHtml(formatDisplayDate(post.date))}</span>
+                <span>${escapeHtml(post.title)}</span>
+              </a>
+            </li>`
+          )
+          .join("");
+        return `<section class="archive-year" id="year-${year}"><h2>${year}</h2><ol class="archive-list">${items}</ol></section>`;
+      })
+      .join("\n")}
+  </section>`,
+});
+fs.writeFileSync(path.join(outputDir, "archive.html"), archiveHtml);
+console.log("Wrote search.html, archive.html, and search-index.json.");
+
 const robotsTxt = `User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /admin/
 Disallow: /stats
 Disallow: /track
-Disallow: /transform
 Disallow: /ga
 
 Sitemap: ${SITE_URL}/sitemap.xml
 `;
-fs.writeFileSync(path.join(outputDir, 'robots.txt'), robotsTxt);
+fs.writeFileSync(path.join(outputDir, "robots.txt"), robotsTxt);
 
 const newestLastmod = listedPosts.length ? String(listedPosts[0].date) : new Date().toISOString().slice(0, 10);
 const sitemapUrls = [
   { loc: `${SITE_URL}/`, lastmod: newestLastmod },
   { loc: `${SITE_URL}/about`, lastmod: newestLastmod },
-  ...postDataList.filter((post) => !post.unlisted).map((post) => ({
+  { loc: `${SITE_URL}/archive`, lastmod: newestLastmod },
+  { loc: `${SITE_URL}/search`, lastmod: newestLastmod },
+  ...listedPosts.map((post) => ({
     loc: absoluteUrl(post.urlPath),
     lastmod: post.date,
   })),
 ];
 
-const sitemapEntries = sitemapUrls.map((u) => {
-  return ["  <url>", "    <loc>" + u.loc + "</loc>", "    <lastmod>" + u.lastmod + "</lastmod>", "  </url>"].join("\n");
-}).join("\n");
+const sitemapEntries = sitemapUrls
+  .map((u) => {
+    return ["  <url>", "    <loc>" + u.loc + "</loc>", "    <lastmod>" + u.lastmod + "</lastmod>", "  </url>"].join("\n");
+  })
+  .join("\n");
 const sitemapXml = [
-  "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-  "<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">",
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
   sitemapEntries,
   "</urlset>",
-  ""
+  "",
 ].join("\n");
-fs.writeFileSync(path.join(outputDir, 'sitemap.xml'), sitemapXml);
+fs.writeFileSync(path.join(outputDir, "sitemap.xml"), sitemapXml);
 console.log(`Wrote robots.txt and sitemap.xml (${sitemapUrls.length} URLs).`);
 
-// 8. 404 page (noindex, no canonical), _redirects, _headers
 let notFoundHtml = applyPageShell(baseTemplateContent, {
   title: `Not found - ${SITE_NAME}`,
   description: "Page not found.",
   canonicalPath: "/",
   imagePath: DEFAULT_OG_IMAGE,
   type: "website",
-  mainContent: `<article><h1>Not found</h1><p>Sorry, that page does not exist.</p><div class="back-link"><a href="/">← Back to Home</a></div></article>`,
+  mainContent: `<article class="not-found"><h1>Not found</h1><p>Sorry, that page does not exist.</p><div class="back-link"><a href="/">← Back to Home</a> · <a href="/archive">Archive</a></div></article>`,
   navLinks,
 });
 notFoundHtml = notFoundHtml

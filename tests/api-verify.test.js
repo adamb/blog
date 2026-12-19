@@ -146,14 +146,9 @@ describe('Verify API', () => {
     });
 
     it('should handle welcome email sending failure gracefully', async () => {
-      // Mock email service to fail
-      vi.doMock('../functions/lib/email-service.js', () => ({
-        EmailService: class MockEmailService {
-          async sendWelcomeEmail() {
-            throw new Error('Welcome email failed');
-          }
-        }
-      }));
+      const emailService = await import('../functions/lib/email-service.js');
+      const sendSpy = vi.spyOn(emailService.EmailService.prototype, 'sendWelcomeEmail')
+        .mockRejectedValue(new Error('Welcome email failed'));
 
       const subscriberData = JSON.stringify({
         subscribed: true,
@@ -176,6 +171,7 @@ describe('Verify API', () => {
       expect(response.status).toBe(200);
       expect(html).toContain('Email Verified!');
       expect(console.error).toHaveBeenCalledWith('Failed to send welcome email:', expect.any(Error));
+      sendSpy.mockRestore();
     });
 
     it('should handle unexpected errors', async () => {
