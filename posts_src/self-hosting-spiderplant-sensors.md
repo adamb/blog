@@ -6,9 +6,9 @@ slug: "self-hosting-spiderplant-sensors"
 
 # Self-hosting two Spiderplant WiFi sensors in Home Assistant
 
-I have two custom WiFi sensors around the house built by my friend Robert "Bob" Manchek — Spiderplant "therm" (Featherm) units. One watches the freezer: an Adafruit HUZZAH ESP8266 with an SHT40 for the freezer room and a DS18B20 probe inside the freezer. The other sits in an outdoor box watching the water tank with an SHT40 and an HC-SR04-style ultrasonic depth sensor.
+I have two custom WiFi sensors around the house built by my friend Robert "Bob" Manchek — [Spiderplant](http://www.spiderplant.com/) (note: plain HTTP, not HTTPS) "therm" (Featherm) units. One watches the freezer: an Adafruit HUZZAH ESP8266 with an SHT40 for the freezer room and a DS18B20 probe inside the freezer. The other sits in an outdoor box watching the water tank with an SHT40 and an HC-SR04-style ultrasonic depth sensor.
 
-On December 9, Bob's server (`lab.spiderplant.com`) had a disk failure. Hat tip to Bob for very quickly sharing the firmware source ([manchek/Featherm](https://github.com/manchek/Featherm)) — that made the whole fix possible. Because he thought ahead when designing it, moving both sensors to a local Home Assistant setup turned out to be straightforward.
+On December 9, Bob's sensor backend server had a disk failure. Hat tip to Bob for very quickly sharing the firmware source ([manchek/Featherm](https://github.com/manchek/Featherm)) — that made the whole fix possible. Because he thought ahead when designing it, moving both sensors to a local Home Assistant setup turned out to be straightforward.
 
 ![Home Assistant Spider Sensors dashboard showing freezer temperature, tank level, 48-hour chart, and daily Featherm hardware stats.](/assets/spider-sensors-dashboard.png)
 
