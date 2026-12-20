@@ -494,7 +494,7 @@ export function buildBlog({
       const firstHeaderMatch = content.match(/^# (.+)$/m);
       const displayTitle = firstHeaderMatch ? firstHeaderMatch[1].trim() : title;
       const bodyWithoutH1 = firstHeaderMatch
-        ? content.replace(/^# .+\r?\n?/, "")
+        ? content.replace(/^# .+\r?\n?/m, "")
         : content;
 
       const { html: renderedBody, headings } = renderer.render(bodyWithoutH1);

@@ -2665,9 +2665,33 @@ mark {
     width: min(220px, 75%) !important;
   }
 
+  .breadcrumb {
+    display: none;
+  }
+
+  .article-header {
+    padding-bottom: 0.85rem;
+    margin-bottom: 1.1rem;
+  }
+
+  .article-badges {
+    margin-bottom: 0.45rem;
+  }
+
+  .article-header h1 {
+    font-size: 1.55rem;
+    line-height: 1.18;
+    margin-bottom: 0.55rem;
+  }
+
+  .article-meta {
+    font-size: 0.78rem;
+    gap: 0.4rem;
+  }
+
   .prose {
     font-size: 1.02rem;
-    line-height: 1.74;
+    line-height: 1.7;
   }
 
   .prose pre {
