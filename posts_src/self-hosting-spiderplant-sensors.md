@@ -6,7 +6,7 @@ slug: "self-hosting-spiderplant-sensors"
 
 # Self-hosting two Spiderplant WiFi sensors in Home Assistant
 
-I have two custom WiFi sensors around the house built by my friend Robert "Bob" Manchek — [Spiderplant](http://www.spiderplant.com/) (note: plain HTTP, not HTTPS) "therm" (Featherm) units. One watches the freezer: an Adafruit HUZZAH ESP8266 with an SHT40 for the freezer room and a DS18B20 probe inside the freezer. The other sits in an outdoor box watching the water tank with an SHT40 and an HC-SR04-style ultrasonic depth sensor.
+I have two custom WiFi sensors around the house built by my friend Robert "Bob" Manchek — [Spiderplant](http://www.spiderplant.com/) "therm" (Featherm) units. One watches the freezer: an Adafruit HUZZAH ESP8266 with an SHT40 for the freezer room and a DS18B20 probe inside the freezer. The other sits in an outdoor box watching the water tank with an SHT40 and an HC-SR04-style ultrasonic depth sensor.
 
 On December 9, Bob's sensor backend server had a disk failure. Hat tip to Bob for very quickly sharing the firmware source ([manchek/Featherm](https://github.com/manchek/Featherm)) — that made the whole fix possible. Because he thought ahead when designing it, moving both sensors to a local Home Assistant setup turned out to be straightforward.
 
@@ -25,7 +25,7 @@ Between December 18 and 20, I put together a local receiver that feeds straight 
 - **A zero-dependency receiver.** `featherm_receiver.py` uses only the Python standard library (~23 MB RAM, 0.0% CPU). It accepts the stock firmware's `PUT /therm-api/upload` JSON payloads, logs them locally, replies `200 OK`, and forwards each reading to a Home Assistant webhook (`spiderplant_featherm`).
 - **Two narrow firewall rules.** The sensors live on the IoT VLAN, which OpenWrt blocks from the main LAN by default. Two MAC-based rules let only those two units reach port 8099.
 - **Webhook-triggered template sensors in Home Assistant.** Native template sensors survive restarts and keep Home Assistant decoupled from wherever the receiver runs. Tank level converts raw depth with `(1.52 - depth) / (1.52 - 0.1) * 100`.
-- **Alerts that matter.** Warm freezer, stale sensor, low tank, and an immediate alert at 90% tank level or above — the tank has a sticky fill valve that can overfill if nobody catches it.
+- **Home Assistant alerts.** Once the sensors are wired into Home Assistant, setting up alerts is trivial. I have alerts for a warm freezer, a stale sensor that stops checking in, a low water tank, and an immediate alert when the tank hits 90% or above — the tank has a sticky fill valve that can overfill if nobody catches it.
 - **A Spider Sensors dashboard.** Freezer temp and tank level tiles up top (`5.8 °F` and `66.2%` as I write this), a compact room/outdoor box table, a 48-hour ApexCharts graph, and daily hardware health stats from the firmware: uptime, upload failures, WiFi state changes, and SHT/1-Wire errors.
 
 ## Upstream and next
