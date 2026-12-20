@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 // build.js
 import fs from "fs";
 import path from "path";
@@ -422,7 +423,13 @@ export function buildBlog({
   const log = silent ? () => {} : console.log;
   const gitInfo = getGitInfo();
   const renderer = createMarkdownRenderer();
-  const baseTemplateContent = fs.readFileSync(templatePath, "utf8");
+  const styleCssPath = path.join(path.dirname(templatePath), "assets", "style.css");
+  const styleVersion = fs.existsSync(styleCssPath)
+    ? crypto.createHash("sha256").update(fs.readFileSync(styleCssPath)).digest("hex").slice(0, 8)
+    : gitInfo.hash;
+  const baseTemplateContent = fs
+    .readFileSync(templatePath, "utf8")
+    .replace("/assets/style.css", "/assets/style.css?v=" + styleVersion);
 
   log(`Building blog${buildDrafts ? " (including drafts)" : ""} from ${gitInfo.branch}@${gitInfo.hash}...`);
 
