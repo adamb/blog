@@ -20,7 +20,7 @@ Our friend [@varelanation](https://www.instagram.com/varelanation/) made her a f
 
 Then [@sgill](https://www.instagram.com/sgill/) wrote a Christmas song about it. [*Grandma Got Run Over by a Gringo*](https://suno.com/s/lRJtTS3OUWBl5pby). Almost seven minutes of Caribbean disco, cuatro, sleigh bells, and a telenovela argument about whether Grandma was wearing her red dress.
 
-So I made a video to go with the song. You can play it right here.
+So I made a video to go with the song.
 
 I made it in T3 Code on Roux, with Antigravity and Neon. Neon on the high setting. ComfyUI on the 4090, models already sitting on disk, ffmpeg to stitch it together. Every pixel was made here.
 

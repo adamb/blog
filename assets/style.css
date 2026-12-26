@@ -1512,6 +1512,10 @@ kbd {
   background: #000;
 }
 
+.prose p:has(> img[src="/assets/grandma-crab-poster.jpg"]) {
+  display: none;
+}
+
 .prose .video-embed {
   position: relative;
   width: 100%;
