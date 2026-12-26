@@ -1512,6 +1512,26 @@ kbd {
   background: #000;
 }
 
+.prose .video-embed {
+  position: relative;
+  width: 100%;
+  margin: 1.6rem auto;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-med);
+  background: #000;
+  box-shadow: 0 10px 30px rgba(2, 6, 18, 0.45);
+}
+
+.prose .video-embed iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
 /* Subtle photo caption styling for italic line immediately following image */
 .prose p:has(> img) + p > em:only-child {
   display: block;

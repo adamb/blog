@@ -6,7 +6,11 @@ slug: "grandma-got-run-over-by-a-gringo"
 
 # Grandma Got Run Over by a Gringo
 
-[![Newspaper intro from the Christmas crab video. Click to watch.](/assets/grandma-crab-poster.jpg)](https://youtu.be/rSkd757cuYE)
+![Newspaper intro from the Christmas crab video.](/assets/grandma-crab-poster.jpg)
+
+<div class="video-embed">
+<iframe src="https://www.youtube.com/embed/rSkd757cuYE" title="Grandma Got Run Over by a Gringo" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen loading="lazy"></iframe>
+</div>
 
 A few months back Loan totaled her Tesla, swerving to miss a crab. In Río Grande. Of course.
 
@@ -16,11 +20,9 @@ Our friend [@varelanation](https://www.instagram.com/varelanation/) made her a f
 
 Then [@sgill](https://www.instagram.com/sgill/) wrote a Christmas song about it. [*Grandma Got Run Over by a Gringo*](https://suno.com/s/lRJtTS3OUWBl5pby). Almost seven minutes of Caribbean disco, cuatro, sleigh bells, and a telenovela argument about whether Grandma was wearing her red dress.
 
-So I made a video to go with the song.
+So I made a video to go with the song. You can play it right here.
 
-[Grandma Got Run Over by a Gringo](https://youtu.be/rSkd757cuYE)
-
-I rendered the whole thing at home on the 4090. Same closet box as the other local videos. ComfyUI on Roux, models already sitting on disk, ffmpeg to stitch it together. The thinking happened in chat. Every pixel was made here.
+I made it in T3 Code on Roux, with Antigravity and Neon. Neon on the high setting. ComfyUI on the 4090, models already sitting on disk, ffmpeg to stitch it together. Every pixel was made here.
 
 One funny problem. Early on the crabs kept growing tiny human faces. Grandma got lipstick. Grandpa grew a mustache. Then I watched the first 1080p cut on the TV, and actual human grandmothers had wandered into the crab scenes. One showed up on the carretera with a paper fan. Another turned up underwater in a purple robe, hanging out with the crabs like that was normal.
 
@@ -41,6 +43,8 @@ Merry Christmas to all the little crabs of Puerto Rico. Drive safely, gringos.
 ## Geek Section
 
 This is the actual process. Local only. No cloud image or video APIs.
+
+I ran the whole video job in T3 Code on Roux. Antigravity for the agent, Neon on high for the model. This blog post is T3 Code on Roux too, but with Grok Build. Grok Build seems better at writing blog posts.
 
 The box is Roux, the Linux machine in the closet. RTX 4090, 24 GB of VRAM, 64 GB of RAM. [ComfyUI](https://www.comfy.org/) 0.43.0 is already running there. Most of the weights were already on disk from the earlier [Zappa](/2026/08/local-gpu-video-with-grokbot/) and [alien riff](/2026/10/local-alien-video-riff/) videos. Hugging Face is where those models live. This project mostly reused them.
 
