@@ -6,6 +6,8 @@ slug: "adding-alerts-to-spiderplant-sensors"
 
 # Adding alerts to Spiderplant Sensors
 
+*Update (December 2026): The `spider.dev.pr` Cloudflare Worker proxy is now retired and `adamb/spider` is archived. Both sensors now report to a local Home Assistant receiver instead. See [Self-hosting two Spiderplant WiFi sensors in Home Assistant](/2026/12/self-hosting-spiderplant-sensors/).*
+
 ![Spiderplant Sensor](/assets/main-therm.jpg)
 
 My friend Bob makes these absolutely brilliant sensors and runs the cloud service behind them. The sensors were originally built to monitor temperature and humidity.  Bob came to visit and brought one for me. I put it in my storage room where we also have a fridge that sometimes gets too hot when the door is ajar.  
@@ -66,7 +68,7 @@ Workers are stateless, so I lean on Cloudflare cache objects to remember whether
 
 ![State diagram covering alert suppression](/assets/spiderplant_slide_page-17.png)
 
-You can browse the public Spiderplant graphs at [spider.dev.pr/tw/open.html](https://spider.dev.pr/tw/open.html), or grab the [project notes (PDF)](/assets/spiderplant-sensors.pdf) if you want the visuals that inspired the screenshots.
+The public graphs previously lived at `spider.dev.pr/tw/open.html` (retired in December 2026; see [Self-hosting two Spiderplant WiFi sensors in Home Assistant](/2026/12/self-hosting-spiderplant-sensors/) for the current local setup). You can still grab the [project notes (PDF)](/assets/spiderplant-sensors.pdf) if you want the visuals that inspired the screenshots.
 
 The problem? Bob's lab environment runs everything over HTTP, which is fine for internal use, but I wanted proper HTTPS access and some additional features like configurable alerts. Plus, having APIs that I could actually integrate with other services would be fantastic.
 
@@ -80,7 +82,7 @@ The code is up on [GitHub](https://github.com/adamb/spider) if you want to follo
 
 The proxy is elegantly simple. When you hit `spider.dev.pr` (my Cloudflare Workers domain), it:
 
-1. **Forwards your request** to the corresponding HTTP URL at `lab.spiderplant.com`
+1. **Forwards your request** to the corresponding HTTP URL on Bob's sensor backend
 2. **Rewrites any redirect headers** to maintain HTTPS throughout
 3. **Caches GET requests** for 5 minutes to reduce load on Bob's servers
 4. **Adds CORS headers** so browsers don't complain about cross-origin requests
