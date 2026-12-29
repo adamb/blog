@@ -11,7 +11,7 @@ Since I put up [grid.dev.pr](https://grid.dev.pr) for local power, water, and in
 ## Network
 
 - [OpenWrt One](https://www.amazon.com/dp/B0DJS7STYL?tag=hanews01-20) gateway for routing, failover, and keeping IoT devices on their own network
-- Fiber, with [Starlink](https://www.starlink.com/) as backup
+- Fiber, with [Starlink](https://starlink.com/?referral=RC-DF-6221277-95858-60&app_source=share) as backup
 - [Cudy AP3000](https://www.amazon.com/dp/B0BXNB7CC3?tag=hanews01-20) and [GL.iNet GL-MT3000](https://www.amazon.com/dp/B0BPSGJN7T?tag=hanews01-20) access points running an OpenWrt mesh
 - [AdGuard Home](https://adguard.com/en/adguard-home/overview.html)
 - [Tailscale](https://tailscale.com/) for remote access ([the day Tailscale broke my bots](/2026/09/grok-bots-died-tailscale-magicdns/))
