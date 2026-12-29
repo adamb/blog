@@ -6,7 +6,9 @@ slug: "how-i-monitor-my-home"
 
 # How I monitor my home
 
-Since I put up [grid.dev.pr](https://grid.dev.pr) for local power, water, and internet status and [wind.dev.pr](https://wind.dev.pr) for live wind, people have been asking me how I monitor my home and what I do with it. Here are all the pieces and what they're for.
+Home Assistant is the Swiss Army knife of home automation. It's the connector that ties everything together, and you can use pretty much any device with it.
+
+Since I put up [grid.dev.pr](https://grid.dev.pr) for local power, water, and internet status and [wind.dev.pr](https://wind.dev.pr) for live wind, people have been asking me how I monitor my home. Here's a list of everything I use.
 
 ## Network
 
